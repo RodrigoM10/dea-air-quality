@@ -45,3 +45,4 @@ disallow_untyped_defs = true
 [project.scripts]
 carburantes-extract = "carburantes.extract:main"
 carburantes-transform = "carburantes.transform:main"
+carburantes-load = "carburantes.load:main"
