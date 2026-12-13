@@ -8,7 +8,9 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "pandas>=3.1.2",
     "psycopg2-binary>=2.9.13",
+    "pyarrow>=26.0.1",
     "requests>=2.34.2",
     "sqlalchemy>=2.1.10",
     "sqlalchemy-redshift>=1.0.0",
@@ -22,6 +24,7 @@ build-backend = "uv_build"
 dev = [
     "ipykernel>=7.4.0",
     "mypy>=2.4.1",
+    "pandas-stubs>=3.1.2.261202",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
     "types-requests>=2.33.0.20261030",
@@ -41,3 +44,4 @@ disallow_untyped_defs = true
 
 [project.scripts]
 carburantes-extract = "carburantes.extract:main"
+carburantes-transform = "carburantes.transform:main"

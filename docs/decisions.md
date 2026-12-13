@@ -16,3 +16,14 @@
 ## 004 · Redshift compartido, un solo schema (2026-12-13)
 **Decisión:** conexión con SQLAlchemy + psycopg2, credenciales solo por variables de entorno. Las capas se separan con prefijos de tabla (`raw_`, `dim_`/`fact_`, `mart_`) dentro del schema propio.
 **Por qué:** el cluster de la cátedra no da permiso para crear schemas. Redshift habla el protocolo de PostgreSQL, así que alcanza con el driver estándar.
+
+## 005 · Silver en Parquet, dos tablas (2026-12-13)
++**Decisión:** `transform.py` lee el JSON de bronze y escribe `silver/stations` (una fila por estación) y `silver/prices` (formato largo: una fila por estación y producto con precio). Los precios vacíos se descartan, las comas decimales pasan a punto y los IDs quedan como texto. Sobrescribe la partición del día.
++**Por qué:** el formato largo deja agregar productos nuevos sin cambiar columnas y simplifica las preguntas de gold. Los IDs como texto conservan ceros a la izquierda (`"01"`). Parquet guarda tipos y ocupa mucho menos que JSON.
++**Alternativas descartadas:** formato ancho (una columna por producto, 23 columnas casi vacías).
+
+## 006 · Desarrollo con datos de muestra por caída de la API (2026-12-13)
+**Contexto:** desde el 10/12/2026 la API REST del Ministerio responde 503 en todos sus endpoints (verificado el 10/12 y el 13/12). El servidor responde, pero el servicio REST no.
+**Decisión:** mientras dure la caída, silver, la carga a Redshift y dbt se desarrollan con `tests/fixtures/hist_sample.json`, una respuesta en miniatura armada con 2 estaciones reales copiadas de respuestas anteriores de la API. Se copia a mano en `bronze/hist/fecha=2026-11-20/` para probar el pipeline.
+**Por qué:** todo lo que viene después de extract lee de bronze, no de la API, así que puede avanzar sin red. El endpoint es histórico: cuando la API vuelva, los días faltantes se recuperan corriendo extract por fecha, sin cambiar código.
+**Pendiente:** reemplazar la muestra por datos reales y completar los días con backfill.
