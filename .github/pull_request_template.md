@@ -7,5 +7,6 @@
 ## Checklist
 - [ ] ruff, mypy y pytest pasan en local
 - [ ] La lógica nueva tiene tests
-- [ ] El README está actualizado si cambia cómo se corre
+- [ ] Decisions.md está actualizado 
+- [ ] El README está actualizado 
 - [ ] No hay credenciales en el diff
