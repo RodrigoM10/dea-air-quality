@@ -8,3 +8,7 @@
 **Decisión:** `validate_response` revisa, en orden: `ResultadoConsulta == "OK"`, que exista la lista, un mínimo de 10.000 estaciones, la fecha y que no haya `IDEESS` repetidos.
 **Por qué:** la API puede devolver 200 con una lista vacía, así que el status HTTP no alcanza. Un día completo trae entre ~11.300 y ~11.550 estaciones (noviembre de 2026).
 **Alternativas descartadas:** confiar solo en el status HTTP.
+
+## 003 · Reintentos y guardado en bronze (2026-12-13)
+**Decisión:** `fetch_hist` reintenta hasta 3 veces (esperas de 2 s y 4 s) solo ante timeout, falta de conexión o error 5xx. Un 4xx falla enseguida. La respuesta se guarda tal cual en `bronze/hist/fecha=YYYY-MM-DD/response.json`, sobrescribiendo.
+**Por qué:** un 5xx o un corte de red pueden arreglarse solos; un 4xx es un pedido mal hecho y reintentarlo no cambia nada. Sobrescribir hace que re-correr un día no duplique datos.
