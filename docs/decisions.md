@@ -29,6 +29,6 @@
 **Pendiente:** reemplazar la muestra por datos reales y completar los días con backfill.
 
 ## 007 · Carga a Redshift con DELETE + INSERT por día (2026-12-13)
-**Decisión:** `load.py` crea las tablas `raw_stations` y `raw_prices` si no existen y, para cada fecha, borra las filas de ese día e inserta las de silver con `pandas.to_sql` (de a 1000 filas por INSERT), todo en una sola transacción.
+**Decisión:** `load.py` crea las tablas `raw_stations` y `raw_prices` si no existen y, para cada fecha, borra las filas de ese día e inserta las de silver con `pandas.to_sql` (de a 1000 filas por INSERT), todo en una sola transacción.(raw_ en Redshift es la copia de silver; las capas stg_, dim_/fact_ y mart_ las construye dbt.)
 **Por qué:** no hay S3 para usar `COPY`, así que se inserta desde Python. Borrar e insertar el día hace que re-correr una fecha no duplique filas (Redshift no tiene `ON CONFLICT`). La transacción evita quedar con el día borrado si el INSERT falla.
 **Alternativas descartadas:** `if_exists="replace"` de pandas (borra la tabla entera, con todos los días).
