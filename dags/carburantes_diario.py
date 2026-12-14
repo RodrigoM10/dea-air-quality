@@ -22,7 +22,7 @@ BASE_DIR = Path(os.getenv("CARBURANTES_DATA_DIR", "data"))
     # Todos los días a las 6:00 UTC se procesa el día anterior completo.
     schedule=CronDataIntervalTimetable("0 6 * * *", timezone="UTC"),
     start_date=datetime(2026, 11, 1),  # desde acá se puede hacer backfill
-    catchup=False,  #no corre todos los días pasados al activarlo ; eso se hace con backfill
+    catchup=False,  # no corre todos los días pasados al activarlo ; eso se hace con backfill
     max_active_runs=1,
     default_args={"retries": 2, "retry_delay": timedelta(minutes=10)},
     tags=["carburantes"],
