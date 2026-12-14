@@ -1,7 +1,7 @@
 [project]
-name = "carburantes"
+name = "air-quality"
 version = "0.1.0"
-description = "Pipeline diario de precios de carburantes en España"
+description = "Pipeline diario de calidad del aire de Cataluña"
 readme = "README.md"
 authors = [
     { name = "RodrigoM10", email = "rodrigom10.w@gmail.com" }
@@ -43,6 +43,6 @@ select = ["E", "F", "I", "UP", "B"]
 disallow_untyped_defs = true
 
 [project.scripts]
-carburantes-extract = "carburantes.extract:main"
-carburantes-transform = "carburantes.transform:main"
-carburantes-load = "carburantes.load:main"
+air-quality-extract = "air_quality.extract:main"
+air-quality-transform = "air_quality.transform:main"
+air-quality-load = "air_quality.load:main"

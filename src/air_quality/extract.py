@@ -9,8 +9,8 @@ from typing import Any
 
 import requests
 
-from carburantes.constants import BASE_URL, HEADERS, HIST_ENDPOINT, MIN_STATIONS, TIMEOUT
-from carburantes.errors import ApiUnavailableError, InvalidResponseError
+from air_quality.constants import BASE_URL, HEADERS, HIST_ENDPOINT, MIN_STATIONS, TIMEOUT
+from air_quality.errors import ApiUnavailableError, InvalidResponseError
 
 logger = logging.getLogger(__name__)
 
@@ -100,4 +100,4 @@ def main() -> None:
     parser.add_argument("--fecha", type=date.fromisoformat, required=True, help="YYYY-MM-DD")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    run_day(args.fecha, Path(os.getenv("CARBURANTES_DATA_DIR", "data")))
+    run_day(args.fecha, Path(os.getenv("DATA_DIR", "data")))

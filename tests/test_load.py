@@ -6,7 +6,7 @@ from pathlib import Path
 import pandas as pd
 from sqlalchemy import Engine, create_engine, text
 
-from carburantes.load import create_tables, load_day
+from air_quality.load import create_tables, load_day
 
 # En SQLite el schema por defecto se llama "main"; reemplaza al schema de Redshift.
 SCHEMA = "main"

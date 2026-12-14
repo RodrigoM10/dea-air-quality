@@ -7,7 +7,7 @@
 ## 002 · Validación de la respuesta de la API (2026-12-10)
 **Decisión:** `validate_response` revisa, en orden: `ResultadoConsulta == "OK"`, que exista la lista, un mínimo de 10.000 estaciones, la fecha y que no haya `IDEESS` repetidos.
 **Por qué:** la API puede devolver 200 con una lista vacía, así que el status HTTP no alcanza. Un día completo trae entre ~11.300 y ~11.550 estaciones (noviembre de 2026).
-**Alternativas descartadas:** confiar solo en el status HTTP.
+
 
 ## 003 · Reintentos y guardado en bronze (2026-12-13)
 **Decisión:** `fetch_hist` reintenta hasta 3 veces (esperas de 2 s y 4 s) solo ante timeout, falta de conexión o error 5xx. Un 4xx falla enseguida. La respuesta se guarda tal cual en `bronze/hist/fecha=YYYY-MM-DD/response.json`, sobrescribiendo.
@@ -20,7 +20,6 @@
 ## 005 · Silver en Parquet, dos tablas (2026-12-13)
 **Decisión:** `transform.py` lee el JSON de bronze y escribe `silver/stations` (una fila por estación) y `silver/prices` (formato largo: una fila por estación y producto con precio). Los precios vacíos se descartan, las comas decimales pasan a punto y los IDs quedan como texto. Sobrescribe la partición del día.
 **Por qué:** el formato largo deja agregar productos nuevos sin cambiar columnas y simplifica las preguntas de gold. Los IDs como texto conservan ceros a la izquierda (`"01"`). Parquet guarda tipos y ocupa mucho menos que JSON.
-**Alternativas descartadas:** formato ancho (una columna por producto, 23 columnas casi vacías).
 
 ## 006 · Desarrollo con datos de muestra por caída de la API (2026-12-13)
 **Contexto:** desde el 10/12/2026 la API REST del Ministerio responde 503 en todos sus endpoints (verificado el 10/12 y el 13/12). El servidor responde, pero el servicio REST no.
@@ -31,14 +30,17 @@
 ## 007 · Carga a Redshift con DELETE + INSERT por día (2026-12-13)
 **Decisión:** `load.py` crea las tablas `raw_stations` y `raw_prices` si no existen y, para cada fecha, borra las filas de ese día e inserta las de silver con `pandas.to_sql` (de a 1000 filas por INSERT), todo en una sola transacción.(raw_ en Redshift es la copia de silver; las capas stg_, dim_/fact_ y mart_ las construye dbt.)
 **Por qué:** no hay S3 para usar `COPY`, así que se inserta desde Python. Borrar e insertar el día hace que re-correr una fecha no duplique filas (Redshift no tiene `ON CONFLICT`). La transacción evita quedar con el día borrado si el INSERT falla.
-**Alternativas descartadas:** `if_exists="replace"` de pandas (borra la tabla entera, con todos los días).
 
 ## 008 · Airflow en Docker con imagen propia (2026-12-14)
 **Decisión:** `docker compose up` levanta Airflow 3.4 con LocalExecutor (Postgres de metadatos, api-server, scheduler y dag-processor), a partir del compose de la clase. La imagen se construye con un `Dockerfile` que parte de `apache/airflow:3.4.0` e instala el paquete `carburantes`. Las credenciales llegan por `env_file: .env`, y `./data` se monta en `/opt/airflow/data`.
 **Por qué:** los DAGs importan las funciones de `src/carburantes/` (ya testeadas) en lugar de tener la lógica adentro. Instalar el paquete junto con `apache-airflow==3.4.0` evita que pip actualice librerías de Airflow. Por eso los mínimos de versión del `pyproject.toml` se bajaron a lo que trae la imagen (SQLAlchemy 2.0, pandas 3.1, pyarrow 25).
-**Alternativas descartadas:** DockerOperator con una imagen aparte para el ETL (más piezas para el mismo resultado).
 
 ## 009 · DAG diario delgado (2026-12-14)
 **Decisión:** `dags/carburantes_diario.py` corre `extract → transform → load` una vez por día (6:00 UTC), y cada tarea llama a `run_day` del módulo correspondiente. El día a procesar es `data_interval_start` (con `CronDataIntervalTimetable`). Todas las tareas tienen 2 reintentos cada 10 minutos. Un 4xx o una respuesta inválida lanzan `AirflowFailException`, que falla sin reintentar. Si el día ya está en bronze, extract no vuelve a pedirlo.
 **Por qué:** la lógica queda en `src/` con tests y el DAG solo ordena. Un 5xx o un corte puede arreglarse solo; un 4xx no. El histórico de un día pasado no cambia, así que no hace falta descargarlo dos veces. Los días pasados se recuperan con `airflow backfill create`.
-**Alternativas descartadas:** BashOperator llamando a los comandos (no permite distinguir un 4xx de un 5xx)
+
+## 010 · Cambio de fuente: calidad del aire de Cataluña (2026-12-14)
+**Contexto:** la API de carburantes responde 503 desde el 10/12/2026 (ver 006) y la presentación es el 17/12.
+**Decisión:** se reemplaza por la API de calidad del aire de la Generalitat de Catalunya (dataset `tasf-thgu` del portal de datos abiertos, Socrata, sin key). El último estado con carburantes queda en el tag `v0.1-carburantes`. El repo pasa a llamarse `dea-air-quality` y el paquete `air_quality`. El renombre va en un PR propio, sin cambios de comportamiento.
+**Por qué:** es la fuente que menos cambia el código: un GET por día, JSON, sin key, con histórico desde 1991 para backfill, y con la misma forma de respuesta (una lista de registros con atributos y columnas de valores para despivotar). Se probó en Postman el 14/12: 404 filas por día (estación × contaminante, con 24 columnas horarias), 75 estaciones y 11 contaminantes. Un día todavía no publicado devuelve `[]` y una fecha inválida, `400`.
+

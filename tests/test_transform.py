@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from carburantes.transform import parse_number, save_silver, to_prices, to_stations
+from air_quality.transform import parse_number, save_silver, to_prices, to_stations
 
 DAY = date(2026, 11, 20)
 SAMPLE = json.loads(

@@ -1,4 +1,4 @@
-# Imagen de Airflow con el paquete carburantes instalado, para que los DAGs puedan importarlo.
+# Imagen de Airflow con el paquete air_quality instalado, para que los DAGs puedan importarlo.
 FROM apache/airflow:3.4.0
 
 COPY --chown=airflow:root pyproject.toml README.md ./

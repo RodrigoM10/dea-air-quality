@@ -5,8 +5,8 @@ from typing import Any
 
 import pytest
 
-from carburantes.errors import InvalidResponseError
-from carburantes.extract import validate_response
+from air_quality.errors import InvalidResponseError
+from air_quality.extract import validate_response
 
 DAY = date(2026, 12, 1)
 

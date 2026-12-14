@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from carburantes import extract
+from air_quality import extract
 
 
 def test_run_day_skips_existing_day(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
