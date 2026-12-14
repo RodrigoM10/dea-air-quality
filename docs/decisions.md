@@ -32,3 +32,8 @@
 **Decisión:** `load.py` crea las tablas `raw_stations` y `raw_prices` si no existen y, para cada fecha, borra las filas de ese día e inserta las de silver con `pandas.to_sql` (de a 1000 filas por INSERT), todo en una sola transacción.(raw_ en Redshift es la copia de silver; las capas stg_, dim_/fact_ y mart_ las construye dbt.)
 **Por qué:** no hay S3 para usar `COPY`, así que se inserta desde Python. Borrar e insertar el día hace que re-correr una fecha no duplique filas (Redshift no tiene `ON CONFLICT`). La transacción evita quedar con el día borrado si el INSERT falla.
 **Alternativas descartadas:** `if_exists="replace"` de pandas (borra la tabla entera, con todos los días).
+
+## 008 · Airflow en Docker con imagen propia (2026-12-14)
+**Decisión:** `docker compose up` levanta Airflow 3.4 con LocalExecutor (Postgres de metadatos, api-server, scheduler y dag-processor), a partir del compose de la clase. La imagen se construye con un `Dockerfile` que parte de `apache/airflow:3.4.0` e instala el paquete `carburantes`. Las credenciales llegan por `env_file: .env`, y `./data` se monta en `/opt/airflow/data`.
+**Por qué:** los DAGs importan las funciones de `src/carburantes/` (ya testeadas) en lugar de tener la lógica adentro. Instalar el paquete junto con `apache-airflow==3.4.0` evita que pip actualice librerías de Airflow. Por eso los mínimos de versión del `pyproject.toml` se bajaron a lo que trae la imagen (SQLAlchemy 2.0, pandas 3.1, pyarrow 25).
+**Alternativas descartadas:** DockerOperator con una imagen aparte para el ETL (más piezas para el mismo resultado).

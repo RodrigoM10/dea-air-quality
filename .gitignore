@@ -18,3 +18,6 @@ data/
 .ipynb_checkpoints/
 
 *.parquet
+
+# Airflow
+logs/
