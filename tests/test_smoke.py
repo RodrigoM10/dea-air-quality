@@ -1,5 +1,5 @@
-import carburantes
+import air_quality
 
 
 def test_package_imports() -> None:
-    assert carburantes.__name__ == "carburantes"
+    assert air_quality.__name__ == "air_quality"

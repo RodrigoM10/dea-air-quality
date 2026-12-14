@@ -2,7 +2,7 @@
 
 import pytest
 
-from carburantes.db import get_engine
+from air_quality.db import get_engine
 
 ENV = {
     "REDSHIFT_HOST": "example.redshift.amazonaws.com",

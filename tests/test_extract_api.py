@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 import requests
 
-from carburantes.extract import fetch_hist, save_raw
+from air_quality.extract import fetch_hist, save_raw
 
 DAY = date(2026, 12, 1)
 VALID = {"Fecha": "01/12/2026 0:00:00", "ResultadoConsulta": "OK", "ListaEESSPrecio": []}

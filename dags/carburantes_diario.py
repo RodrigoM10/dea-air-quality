@@ -1,7 +1,7 @@
 """DAG diario: extrae un día de la API, lo pasa a Parquet y lo carga en Redshift.
 
 Cada corrida procesa el día que empieza en data_interval_start. La lógica vive en
-src/carburantes/ (con tests); este archivo solo decide el orden y los reintentos.
+src/air_quality/ (con tests); este archivo solo decide el orden y los reintentos.
 """
 
 import os
@@ -12,10 +12,10 @@ import requests
 from airflow.sdk import CronDataIntervalTimetable, dag, task
 from airflow.sdk.exceptions import AirflowFailException
 
-from carburantes import extract, load, transform
-from carburantes.errors import InvalidResponseError
+from air_quality import extract, load, transform
+from air_quality.errors import InvalidResponseError
 
-BASE_DIR = Path(os.getenv("CARBURANTES_DATA_DIR", "data"))
+BASE_DIR = Path(os.getenv("DATA_DIR", "data"))
 
 
 @dag(

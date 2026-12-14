@@ -9,7 +9,7 @@ from pathlib import Path
 import pandas as pd
 from sqlalchemy import Engine, text
 
-from carburantes.db import get_engine, get_schema
+from air_quality.db import get_engine, get_schema
 
 logger = logging.getLogger(__name__)
 
@@ -84,12 +84,12 @@ def run_day(day: date, base_dir: Path) -> None:
 
 
 def main() -> None:
-    """Punto de entrada del comando carburantes-load."""
+    """Punto de entrada del comando air-quality-load."""
     parser = argparse.ArgumentParser(description="Carga silver (Parquet) a Redshift")
     parser.add_argument("--fecha", type=date.fromisoformat, required=True, help="YYYY-MM-DD")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    run_day(args.fecha, Path(os.getenv("CARBURANTES_DATA_DIR", "data")))
+    run_day(args.fecha, Path(os.getenv("DATA_DIR", "data")))
 
 
 if __name__ == "__main__":

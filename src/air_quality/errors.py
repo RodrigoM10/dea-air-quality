@@ -1,13 +1,13 @@
-"""Excepciones del paquete carburantes."""
+"""Excepciones del paquete air_quality."""
 
 
-class CarburantesError(Exception):
+class AirQualityError(Exception):
     """Clase base de todos los errores del paquete."""
 
 
-class InvalidResponseError(CarburantesError):
+class InvalidResponseError(AirQualityError):
     """La API respondió, pero el contenido no es confiable para guardarlo."""
 
 
-class ApiUnavailableError(CarburantesError):
+class ApiUnavailableError(AirQualityError):
     """La API no respondió bien después de todos los intentos."""
