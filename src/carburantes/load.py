@@ -71,23 +71,25 @@ def load_day(engine: Engine, df: pd.DataFrame, table: str, day: date, schema: st
         )
 
 
-def main() -> None:
+def run_day(day: date, base_dir: Path) -> None:
     """Lee las tablas de silver de una fecha y las carga en Redshift."""
+    engine = get_engine()
+    schema = get_schema()
+    create_tables(engine, schema)
+    for table, folder in SILVER_SOURCE.items():
+        path = base_dir / "silver" / folder / f"fecha={day.isoformat()}" / "data.parquet"
+        df = pd.read_parquet(path)
+        load_day(engine, df, table, day, schema)
+        logger.info("%s: %d filas cargadas para %s", table, len(df), day)
+
+
+def main() -> None:
+    """Punto de entrada del comando carburantes-load."""
     parser = argparse.ArgumentParser(description="Carga silver (Parquet) a Redshift")
     parser.add_argument("--fecha", type=date.fromisoformat, required=True, help="YYYY-MM-DD")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-
-    base_dir = Path(os.getenv("CARBURANTES_DATA_DIR", "data"))
-    engine = get_engine()
-    schema = get_schema()
-    create_tables(engine, schema)
-
-    for table, folder in SILVER_SOURCE.items():
-        path = base_dir / "silver" / folder / f"fecha={args.fecha.isoformat()}" / "data.parquet"
-        df = pd.read_parquet(path)
-        load_day(engine, df, table, args.fecha, schema)
-        logger.info("%s: %d filas cargadas para %s", table, len(df), args.fecha)
+    run_day(args.fecha, Path(os.getenv("CARBURANTES_DATA_DIR", "data")))
 
 
 if __name__ == "__main__":

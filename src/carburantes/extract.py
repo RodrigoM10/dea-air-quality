@@ -80,15 +80,24 @@ def save_raw(data: dict[str, Any], day: date, base_dir: Path) -> Path:
     return path
 
 
+def run_day(day: date, base_dir: Path) -> None:
+    """Descarga, valida y guarda un día en bronze. Si ya está guardado, no lo vuelve a pedir.
+
+    El histórico de un día pasado no cambia, así que re-correr no necesita llamar a la API.
+    """
+    path = base_dir / "bronze" / "hist" / f"fecha={day.isoformat()}" / "response.json"
+    if path.exists():
+        logger.info("%s ya existe, no se descarga de nuevo", path)
+        return
+    data = fetch_hist(day)
+    validate_response(data, day)
+    save_raw(data, day, base_dir)
+    logger.info("Guardadas %d estaciones en %s", len(data["ListaEESSPrecio"]), path)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Extrae un día de precios de carburantes.")
     parser.add_argument("--fecha", type=date.fromisoformat, required=True, help="YYYY-MM-DD")
     args = parser.parse_args()
-
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    base_dir = Path(os.getenv("CARBURANTES_DATA_DIR", "data"))
-
-    data = fetch_hist(args.fecha)
-    validate_response(data, args.fecha)
-    path = save_raw(data, args.fecha, base_dir)
-    logger.info("Guardadas %d estaciones en %s", len(data["ListaEESSPrecio"]), path)
+    run_day(args.fecha, Path(os.getenv("CARBURANTES_DATA_DIR", "data")))
