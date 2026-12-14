@@ -83,21 +83,21 @@ def save_silver(df: pd.DataFrame, table: str, day: date, base_dir: Path) -> Path
     return path
 
 
-def main() -> None:
+def run_day(day: date, base_dir: Path) -> None:
     """Lee el JSON de bronze de una fecha y escribe las tablas de estaciones y precios."""
+    raw_path = base_dir / "bronze" / "hist" / f"fecha={day.isoformat()}" / "response.json"
+    data = json.loads(raw_path.read_text(encoding="utf-8"))
+    logger.info("Guardado %s", save_silver(to_stations(data, day), "stations", day, base_dir))
+    logger.info("Guardado %s", save_silver(to_prices(data, day), "prices", day, base_dir))
+
+
+def main() -> None:
+    """Punto de entrada del comando carburantes-transform."""
     parser = argparse.ArgumentParser(description="Transforma bronze (JSON) a silver (Parquet)")
     parser.add_argument("--fecha", type=date.fromisoformat, required=True, help="YYYY-MM-DD")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-
-    base_dir = Path(os.getenv("CARBURANTES_DATA_DIR", "data"))
-    raw_path = base_dir / "bronze" / "hist" / f"fecha={args.fecha.isoformat()}" / "response.json"
-    data = json.loads(raw_path.read_text(encoding="utf-8"))
-
-    stations = to_stations(data, args.fecha)
-    prices = to_prices(data, args.fecha)
-    logger.info("Guardado %s", save_silver(stations, "stations", args.fecha, base_dir))
-    logger.info("Guardado %s", save_silver(prices, "prices", args.fecha, base_dir))
+    run_day(args.fecha, Path(os.getenv("CARBURANTES_DATA_DIR", "data")))
 
 
 if __name__ == "__main__":

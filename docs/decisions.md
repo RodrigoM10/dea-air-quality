@@ -37,3 +37,8 @@
 **Decisión:** `docker compose up` levanta Airflow 3.4 con LocalExecutor (Postgres de metadatos, api-server, scheduler y dag-processor), a partir del compose de la clase. La imagen se construye con un `Dockerfile` que parte de `apache/airflow:3.4.0` e instala el paquete `carburantes`. Las credenciales llegan por `env_file: .env`, y `./data` se monta en `/opt/airflow/data`.
 **Por qué:** los DAGs importan las funciones de `src/carburantes/` (ya testeadas) en lugar de tener la lógica adentro. Instalar el paquete junto con `apache-airflow==3.4.0` evita que pip actualice librerías de Airflow. Por eso los mínimos de versión del `pyproject.toml` se bajaron a lo que trae la imagen (SQLAlchemy 2.0, pandas 3.1, pyarrow 25).
 **Alternativas descartadas:** DockerOperator con una imagen aparte para el ETL (más piezas para el mismo resultado).
+
+## 009 · DAG diario delgado (2026-12-14)
+**Decisión:** `dags/carburantes_diario.py` corre `extract → transform → load` una vez por día (6:00 UTC), y cada tarea llama a `run_day` del módulo correspondiente. El día a procesar es `data_interval_start` (con `CronDataIntervalTimetable`). Todas las tareas tienen 2 reintentos cada 10 minutos. Un 4xx o una respuesta inválida lanzan `AirflowFailException`, que falla sin reintentar. Si el día ya está en bronze, extract no vuelve a pedirlo.
+**Por qué:** la lógica queda en `src/` con tests y el DAG solo ordena. Un 5xx o un corte puede arreglarse solo; un 4xx no. El histórico de un día pasado no cambia, así que no hace falta descargarlo dos veces. Los días pasados se recuperan con `airflow backfill create`.
+**Alternativas descartadas:** BashOperator llamando a los comandos (no permite distinguir un 4xx de un 5xx)
