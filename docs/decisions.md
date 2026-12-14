@@ -12,6 +12,7 @@
 ## 003 · Reintentos y guardado en bronze (2026-12-13)
 **Decisión:** `fetch_hist` reintenta hasta 3 veces (esperas de 2 s y 4 s) solo ante timeout, falta de conexión o error 5xx. Un 4xx falla enseguida. La respuesta se guarda tal cual en `bronze/hist/fecha=YYYY-MM-DD/response.json`, sobrescribiendo.
 **Por qué:** un 5xx o un corte de red pueden arreglarse solos; un 4xx es un pedido mal hecho y reintentarlo no cambia nada. Sobrescribir hace que re-correr un día no duplique datos.
+**Reemplazada por 011.**
 
 ## 004 · Redshift compartido, un solo schema (2026-12-13)
 **Decisión:** conexión con SQLAlchemy + psycopg2, credenciales solo por variables de entorno. Las capas se separan con prefijos de tabla (`raw_`, `dim_`/`fact_`, `mart_`) dentro del schema propio.
@@ -26,6 +27,7 @@
 **Decisión:** mientras dure la caída, silver, la carga a Redshift y dbt se desarrollan con `tests/fixtures/hist_sample.json`, una respuesta en miniatura armada con 2 estaciones reales copiadas de respuestas anteriores de la API. Se copia a mano en `bronze/hist/fecha=2026-11-20/` para probar el pipeline.
 **Por qué:** todo lo que viene después de extract lee de bronze, no de la API, así que puede avanzar sin red. El endpoint es histórico: cuando la API vuelva, los días faltantes se recuperan corriendo extract por fecha, sin cambiar código.
 **Pendiente:** reemplazar la muestra por datos reales y completar los días con backfill.
+**Reemplazada por 010.**
 
 ## 007 · Carga a Redshift con DELETE + INSERT por día (2026-12-13)
 **Decisión:** `load.py` crea las tablas `raw_stations` y `raw_prices` si no existen y, para cada fecha, borra las filas de ese día e inserta las de silver con `pandas.to_sql` (de a 1000 filas por INSERT), todo en una sola transacción.(raw_ en Redshift es la copia de silver; las capas stg_, dim_/fact_ y mart_ las construye dbt.)
@@ -44,3 +46,6 @@
 **Decisión:** se reemplaza por la API de calidad del aire de la Generalitat de Catalunya (dataset `tasf-thgu` del portal de datos abiertos, Socrata, sin key). El último estado con carburantes queda en el tag `v0.1-carburantes`. El repo pasa a llamarse `dea-air-quality` y el paquete `air_quality`. El renombre va en un PR propio, sin cambios de comportamiento.
 **Por qué:** es la fuente que menos cambia el código: un GET por día, JSON, sin key, con histórico desde 1991 para backfill, y con la misma forma de respuesta (una lista de registros con atributos y columnas de valores para despivotar). Se probó en Postman el 14/12: 404 filas por día (estación × contaminante, con 24 columnas horarias), 75 estaciones y 11 contaminantes. Un día todavía no publicado devuelve `[]` y una fecha inválida, `400`.
 
+## 011 · Extract y validación de calidad del aire (2026-12-14)
+**Decisión:** `fetch_day` pide `GET {BASE_URL}/tasf-thgu.json` con `params={"data": "YYYY-MM-DDT00:00:00", "$limit": "5000"}` y guarda la respuesta tal cual en `bronze/air_quality/fecha=YYYY-MM-DD/response.json`. `validate_response` revisa, en orden: que la respuesta sea una lista, que no esté vacía, un mínimo de 300 filas, que todas las filas sean del día pedido (`data[:10]`) y que no se repita el par (`codi_eoi`, `contaminant`). Una lista vacía lanza `DataNotReadyError`; las demás reglas lanzan `InvalidResponseError`. Los reintentos no cambian (ver 003).
+**Por qué:** la API devuelve `200` con `[]` cuando el día todavía no se publicó (probado el 14/12 con el 13/12). Eso se arregla esperando, así que es un error aparte que sí se reintenta. Una fecha mal formada da `400` y falla sin reintentar. Un día completo trae ~404 filas (1/12/2026), así que 300 detecta respuestas incompletas. `$limit` hace falta porque Socrata corta en 1000 filas por defecto.
