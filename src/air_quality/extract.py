@@ -9,58 +9,59 @@ from typing import Any
 
 import requests
 
-from air_quality.constants import BASE_URL, HEADERS, HIST_ENDPOINT, MIN_STATIONS, TIMEOUT
-from air_quality.errors import ApiUnavailableError, InvalidResponseError
+from air_quality.constants import BASE_URL, DATASET, MIN_ROWS, ROW_LIMIT, TIMEOUT
+from air_quality.errors import ApiUnavailableError, DataNotReadyError, InvalidResponseError
 
 logger = logging.getLogger(__name__)
 
 
-def validate_response(data: dict[str, Any], day: date, min_stations: int = MIN_STATIONS) -> None:
+def validate_response(data: Any, day: date, min_rows: int = MIN_ROWS) -> None:
     """
     Verifica que la respuesta de la API esté completa y sea del día pedido.
 
-    Es una función pura: no usa red ni disco, así que se testea con diccionarios
-    armados a mano.
+    Es una función pura: no usa red ni disco, así que se testea con listas
+    armadas a mano.
 
     Args:
-        data: JSON de la respuesta del endpoint histórico, ya parseado.
+        data: JSON de la respuesta, ya parseado. Tiene que ser una lista de filas
+            (una por estación y contaminante).
         day: Día que se pidió.
-        min_stations: Cantidad mínima de estaciones para considerar la respuesta completa.
+        min_rows: Cantidad mínima de filas para considerar la respuesta completa.
 
     Raises:
-        InvalidResponseError: Si falla alguna regla. El mensaje dice cuál.
+        DataNotReadyError: Si la lista viene vacía (el día todavía no se publicó).
+        InvalidResponseError: Si falla alguna otra regla. El mensaje dice cuál.
     """
-    result = data.get("ResultadoConsulta")
-    if result != "OK":
-        raise InvalidResponseError(f"ResultadoConsulta is not OK: {result!r}")
+    if not isinstance(data, list):
+        raise InvalidResponseError(f"Response is not a list: {type(data).__name__}")
 
-    stations = data.get("ListaEESSPrecio")
-    if not isinstance(stations, list):
-        raise InvalidResponseError("ListaEESSPrecio is missing or is not a list")
+    if len(data) == 0:
+        raise DataNotReadyError(f"No rows for {day.isoformat()}: not published yet")
 
-    if len(stations) < min_stations:
+    if len(data) < min_rows:
+        raise InvalidResponseError(f"Too few rows: got {len(data)}, expected at least {min_rows}")
+
+    # "data" viene como "2026-12-01T00:00:00.000": solo importa la parte de la fecha.
+    days = {str(row.get("data", ""))[:10] for row in data}
+    if days != {day.isoformat()}:
         raise InvalidResponseError(
-            f"Too few stations: got {len(stations)}, expected at least {min_stations}"
+            f"Response dates {sorted(days)} do not match requested date {day.isoformat()!r}"
         )
 
-    # "Fecha" viene como "01/12/2026 0:00:00": solo importa la parte de la fecha.
-    response_day = str(data.get("Fecha") or "").split(" ")[0]
-    expected_day = day.strftime("%d/%m/%Y")
-    if response_day != expected_day:
+    keys = [(row.get("codi_eoi"), row.get("contaminant")) for row in data]
+    if len(keys) != len(set(keys)):
         raise InvalidResponseError(
-            f"Response date {response_day!r} does not match requested date {expected_day!r}"
+            f"Duplicated (codi_eoi, contaminant): {len(keys) - len(set(keys))} repeated"
         )
 
-    ids = [station.get("IDEESS") for station in stations]
-    if len(ids) != len(set(ids)):
-        raise InvalidResponseError(f"Duplicated IDEESS: {len(ids) - len(set(ids))} repeated")
 
-
-def fetch_hist(day: date, attempts: int = 3, wait: float = 2.0) -> dict[str, Any]:
-    url = f"{BASE_URL}/{HIST_ENDPOINT}/{day:%d-%m-%Y}"
+def fetch_day(day: date, attempts: int = 3, wait: float = 2.0) -> Any:
+    """Pide un día a la API. Reintenta ante error de red o 5xx; un 4xx falla enseguida."""
+    url = f"{BASE_URL}/{DATASET}"
+    params = {"data": f"{day.isoformat()}T00:00:00", "$limit": str(ROW_LIMIT)}
     for attempt in range(1, attempts + 1):
         try:
-            resp = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
+            resp = requests.get(url, params=params, timeout=TIMEOUT)
             if resp.status_code < 500:
                 resp.raise_for_status()  # 4xx: lanza HTTPError y sale, sin reintentar
                 return resp.json()
@@ -72,8 +73,8 @@ def fetch_hist(day: date, attempts: int = 3, wait: float = 2.0) -> dict[str, Any
     raise ApiUnavailableError(f"La API no respondió bien después de {attempts} intentos: {url}")
 
 
-def save_raw(data: dict[str, Any], day: date, base_dir: Path) -> Path:
-    folder = base_dir / "bronze" / "hist" / f"fecha={day.isoformat()}"
+def save_raw(data: list[dict[str, Any]], day: date, base_dir: Path) -> Path:
+    folder = base_dir / "bronze" / "air_quality" / f"fecha={day.isoformat()}"
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / "response.json"
     path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
@@ -83,20 +84,20 @@ def save_raw(data: dict[str, Any], day: date, base_dir: Path) -> Path:
 def run_day(day: date, base_dir: Path) -> None:
     """Descarga, valida y guarda un día en bronze. Si ya está guardado, no lo vuelve a pedir.
 
-    El histórico de un día pasado no cambia, así que re-correr no necesita llamar a la API.
+    Un día ya publicado no cambia, así que re-correr no necesita llamar a la API.
     """
-    path = base_dir / "bronze" / "hist" / f"fecha={day.isoformat()}" / "response.json"
+    path = base_dir / "bronze" / "air_quality" / f"fecha={day.isoformat()}" / "response.json"
     if path.exists():
         logger.info("%s ya existe, no se descarga de nuevo", path)
         return
-    data = fetch_hist(day)
+    data = fetch_day(day)
     validate_response(data, day)
     save_raw(data, day, base_dir)
-    logger.info("Guardadas %d estaciones en %s", len(data["ListaEESSPrecio"]), path)
+    logger.info("Guardadas %d filas en %s", len(data), path)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Extrae un día de precios de carburantes.")
+    parser = argparse.ArgumentParser(description="Extrae un día de calidad del aire.")
     parser.add_argument("--fecha", type=date.fromisoformat, required=True, help="YYYY-MM-DD")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")

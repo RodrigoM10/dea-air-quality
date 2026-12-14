@@ -11,3 +11,7 @@ class InvalidResponseError(AirQualityError):
 
 class ApiUnavailableError(AirQualityError):
     """La API no respondió bien después de todos los intentos."""
+
+
+class DataNotReadyError(AirQualityError):
+    """La API respondió bien, pero el día todavía no está publicado (lista vacía)."""
