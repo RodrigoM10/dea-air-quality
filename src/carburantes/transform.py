@@ -12,7 +12,7 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-# Campos de la estación que guardamos: nombre en la API -> nombre en silver.
+# Campos de la estación que pasan a silver:: nombre en la API -> nombre en silver.
 STATION_COLUMNS = {
     "IDEESS": "station_id",
     "Rótulo": "brand",

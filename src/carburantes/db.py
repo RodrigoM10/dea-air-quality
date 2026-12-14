@@ -26,7 +26,7 @@ def get_engine() -> Engine:
 
 
 def get_schema() -> str:
-    """Devuelve el schema propio en Redshift (el único donde tenemos permisos)."""
+    """Devuelve el schema propio en Redshift (el único con permisos de escritura)."""
     return os.environ["REDSHIFT_SCHEMA"]
 
 
