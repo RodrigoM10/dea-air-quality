@@ -19,36 +19,40 @@ def make_engine(tmp_path: Path) -> Engine:
     return engine
 
 
-def make_prices(day: date) -> pd.DataFrame:
-    """Arma un DataFrame de precios igual al de silver, con 2 filas."""
+def make_measurements(day: date) -> pd.DataFrame:
+    """Arma un DataFrame de mediciones igual al de silver, con 2 filas."""
     return pd.DataFrame(
         {
             "day": [day, day],
-            "station_id": ["14209", "14209"],
-            "product": ["Gasoleo A", "Gasolina 95 E5"],
-            "price": [1.909, 1.689],
+            "station_id": ["43123005", "43123005"],
+            "pollutant": ["NO", "NO"],
+            "pollutant_code": ["7", "7"],
+            "unit": ["µg/m3", "µg/m3"],
+            "hour": [1, 2],
+            "value": [25.0, 23.0],
         }
     )
 
 
 def count_rows(engine: Engine) -> int:
-    """Cuenta las filas de raw_prices."""
+    """Cuenta las filas de raw_measurements."""
     with engine.connect() as conn:
-        return conn.execute(text("SELECT COUNT(*) FROM raw_prices")).scalar_one()
+        return conn.execute(text("SELECT COUNT(*) FROM raw_measurements")).scalar_one()
 
 
 def test_load_same_day_twice_does_not_duplicate(tmp_path: Path) -> None:
     engine = make_engine(tmp_path)
     day = date(2026, 11, 20)
-    load_day(engine, make_prices(day), "raw_prices", day, SCHEMA)
-    load_day(engine, make_prices(day), "raw_prices", day, SCHEMA)
+    load_day(engine, make_measurements(day), "raw_measurements", day, SCHEMA)
+    load_day(engine, make_measurements(day), "raw_measurements", day, SCHEMA)
     assert count_rows(engine) == 2
 
 
 def test_load_other_day_keeps_previous(tmp_path: Path) -> None:
     engine = make_engine(tmp_path)
-    load_day(engine, make_prices(date(2026, 11, 20)), "raw_prices", date(2026, 11, 20), SCHEMA)
-    load_day(engine, make_prices(date(2026, 11, 21)), "raw_prices", date(2026, 11, 21), SCHEMA)
+    first, second = date(2026, 11, 20), date(2026, 11, 21)
+    load_day(engine, make_measurements(first), "raw_measurements", first, SCHEMA)
+    load_day(engine, make_measurements(second), "raw_measurements", second, SCHEMA)
     assert count_rows(engine) == 4
 
 
