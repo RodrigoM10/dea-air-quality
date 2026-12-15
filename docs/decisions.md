@@ -8,9 +8,8 @@
 **Decisión:** `validate_response` revisa, en orden: `ResultadoConsulta == "OK"`, que exista la lista, un mínimo de 10.000 estaciones, la fecha y que no haya `IDEESS` repetidos.
 **Por qué:** la API puede devolver 200 con una lista vacía, así que el status HTTP no alcanza. Un día completo trae entre ~11.300 y ~11.550 estaciones (noviembre de 2026).
 
-
 ## 003 · Reintentos y guardado en bronze (2026-12-13)
-**Decisión:** `fetch_hist` reintenta hasta 3 veces (esperas de 2 s y 4 s) solo ante timeout, falta de conexión o error 5xx. Un 4xx falla enseguida. La respuesta se guarda tal cual en `bronze/hist/fecha=YYYY-MM-DD/response.json`, sobrescribiendo.
+**Decisión:** `fetch_hist` reintenta hasta 3 veces solo ante timeout, falta de conexión o error 5xx. Un 4xx falla enseguida. La respuesta se guarda tal cual en `bronze/hist/fecha=YYYY-MM-DD/response.json`, sobrescribiendo.
 **Por qué:** un 5xx o un corte de red pueden arreglarse solos; un 4xx es un pedido mal hecho y reintentarlo no cambia nada. Sobrescribir hace que re-correr un día no duplique datos.
 **Reemplazada por 011.**
 
@@ -25,8 +24,8 @@
 
 ## 006 · Desarrollo con datos de muestra por caída de la API (2026-12-13)
 **Contexto:** desde el 10/12/2026 la API REST del Ministerio responde 503 en todos sus endpoints (verificado el 10/12 y el 13/12). El servidor responde, pero el servicio REST no.
-**Decisión:** mientras dure la caída, silver, la carga a Redshift y dbt se desarrollan con `tests/fixtures/hist_sample.json`, una respuesta en miniatura armada con 2 estaciones reales copiadas de respuestas anteriores de la API. Se copia a mano en `bronze/hist/fecha=2026-11-20/` para probar el pipeline.
-**Por qué:** todo lo que viene después de extract lee de bronze, no de la API, así que puede avanzar sin red. El endpoint es histórico: cuando la API vuelva, los días faltantes se recuperan corriendo extract por fecha, sin cambiar código.
+**Decisión:** mientras dure la caída, silver y la carga a Redshift sedesarrollan con `tests/fixtures/hist_sample.json`, una respuesta en miniatura armada con 2 estaciones reales copiadas de respuestas anteriores de la API. Se copia a mano en `bronze/hist/fecha=2026-11-20/` para probar el pipeline.
+**Por qué:** todo lo que viene después de extract lee de bronze, no de la API, así que se puede avanzar sin red. El endpoint es histórico: cuando la API vuelva, los días faltantes se recuperan corriendo extract por fecha, sin cambiar código.
 **Pendiente:** reemplazar la muestra por datos reales y completar los días con backfill.
 **Reemplazada por 010.**
 
@@ -36,24 +35,24 @@
 **Actualizada por 010:** desde el cambio de fuente, las tablas son `raw_stations` (columnas de estación de calidad del aire) y `raw_measurements` (`day, station_id, pollutant, pollutant_code, unit, hour, value`). Las tablas de carburantes (`raw_prices` y la `raw_stations` vieja) se borraron a mano en Redshift porque solo tenían datos de prueba y `CREATE TABLE IF NOT EXISTS` no cambia las columnas de una tabla que ya existe.
 
 ## 008 · Airflow en Docker con imagen propia (2026-12-14)
-**Decisión:** `docker compose up` levanta Airflow 3.4 con LocalExecutor (Postgres de metadatos, api-server, scheduler y dag-processor), a partir del compose de la clase. La imagen se construye con un `Dockerfile` que parte de `apache/airflow:3.4.0` e instala el paquete `carburantes`. Las credenciales llegan por `env_file: .env`, y `./data` se monta en `/opt/airflow/data`.
+**Decisión:** `docker compose up` levanta Airflow 3.4 con LocalExecutor (Postgres de metadatos, api-server, scheduler y dag-processor). La imagen se construye con un `Dockerfile` que parte de `apache/airflow:3.4.0` e instala el paquete `carburantes`. Las credenciales llegan por `env_file: .env`, y `./data` se monta en `/opt/airflow/data`.
 **Por qué:** los DAGs importan las funciones de `src/carburantes/` (ya testeadas) en lugar de tener la lógica adentro. Instalar el paquete junto con `apache-airflow==3.4.0` evita que pip actualice librerías de Airflow. Por eso los mínimos de versión del `pyproject.toml` se bajaron a lo que trae la imagen (SQLAlchemy 2.0, pandas 3.1, pyarrow 25).
 
 ## 009 · DAG diario delgado (2026-12-14)
 **Decisión:** `dags/carburantes_diario.py` corre `extract → transform → load` una vez por día (6:00 UTC), y cada tarea llama a `run_day` del módulo correspondiente. El día a procesar es `data_interval_start` (con `CronDataIntervalTimetable`). Todas las tareas tienen 2 reintentos cada 10 minutos. Un 4xx o una respuesta inválida lanzan `AirflowFailException`, que falla sin reintentar. Si el día ya está en bronze, extract no vuelve a pedirlo.
 **Por qué:** la lógica queda en `src/` con tests y el DAG solo ordena. Un 5xx o un corte puede arreglarse solo; un 4xx no. El histórico de un día pasado no cambia, así que no hace falta descargarlo dos veces. Los días pasados se recuperan con `airflow backfill create`.
 
-## 010 · Cambio de fuente: calidad del aire de Cataluña (2026-12-14)
-**Contexto:** la API de carburantes responde 503 desde el 10/12/2026 (ver 006) y la presentación es el 17/12.
-**Decisión:** se reemplaza por la API de calidad del aire de la Generalitat de Catalunya (dataset `tasf-thgu` del portal de datos abiertos, Socrata, sin key). El último estado con carburantes queda en el tag `v0.1-carburantes`. El repo pasa a llamarse `dea-air-quality` y el paquete `air_quality`. El renombre va en un PR propio, sin cambios de comportamiento.
-**Por qué:** es la fuente que menos cambia el código: un GET por día, JSON, sin key, con histórico desde 1991 para backfill, y con la misma forma de respuesta (una lista de registros con atributos y columnas de valores para despivotar). Se probó en Postman el 14/12: 404 filas por día (estación × contaminante, con 24 columnas horarias), 75 estaciones y 11 contaminantes. Un día todavía no publicado devuelve `[]` y una fecha inválida, `400`.
+## 010 · Cambio de fuente: calidad del aire de Cataluña (2026-12-15)
+**Contexto:** la API de carburantes responde 503 desde el 10/12/2026 (ver 006).
+**Decisión:** se reemplaza por la API de calidad del aire de Cataluña (dataset `tasf-thgu` del portal de datos abiertos, Socrata, sin key). El último estado con carburantes queda en el tag `v0.1-carburantes`. El repo pasa a llamarse `dea-air-quality` y el paquete `air_quality`. El renombre va en un PR propio, sin cambios de comportamiento.
+**Por qué:** es la fuente que menos cambia el código: un GET por día, JSON, sin key, con histórico desde 1991 para backfill, y con la misma forma de respuesta (una lista de registros con atributos y columnas de valores para despivotar). Se probó en Postman: 404 filas por día (estación × contaminante, con 24 columnas horarias), 75 estaciones y 11 contaminantes. Un día todavía no publicado devuelve `[]` y una fecha inválida, `400`.
 **Actualizada por 013**
 
-## 011 · Extract y validación de calidad del aire (2026-12-14)
+## 011 · Extract y validación de calidad del aire (2026-12-15)
 **Decisión:** `fetch_day` pide `GET {BASE_URL}/tasf-thgu.json` con `params={"data": "YYYY-MM-DDT00:00:00", "$limit": "5000"}` y guarda la respuesta tal cual en `bronze/air_quality/fecha=YYYY-MM-DD/response.json`. `validate_response` revisa, en orden: que la respuesta sea una lista, que no esté vacía, un mínimo de 300 filas, que todas las filas sean del día pedido (`data[:10]`) y que no se repita el par (`codi_eoi`, `contaminant`). Una lista vacía lanza `DataNotReadyError`; las demás reglas lanzan `InvalidResponseError`. Los reintentos no cambian (ver 003).
-**Por qué:** la API devuelve `200` con `[]` cuando el día todavía no se publicó (probado el 14/12 con el 13/12). Eso se arregla esperando, así que es un error aparte que sí se reintenta. Una fecha mal formada da `400` y falla sin reintentar. Un día completo trae ~404 filas (1/12/2026), así que 300 detecta respuestas incompletas. `$limit` hace falta porque Socrata corta en 1000 filas por defecto.
+**Por qué:** la API devuelve `200` con `[]` cuando el día todavía no se publicó. Eso se arregla esperando, así que es un error aparte que sí se reintenta. Una fecha mal formada da `400` y falla sin reintentar. Un día completo trae ~404 filas (1/12/2026), así que 300 detecta respuestas incompletas. `$limit` hace falta porque Socrata corta en 1000 filas por defecto.
 
-## 012 · Silver de calidad del aire (2026-12-14)
+## 012 · Silver de calidad del aire (2026-12-15)
 **Decisión:** `transform.py` lee el JSON de bronze y escribe dos tablas Parquet:
 - `silver/stations`: una fila por estación. La API trae una fila por estación y contaminante, así que se quitan los duplicados por `station_id`.
 - `silver/measurements`: formato largo, una fila por estación, contaminante y hora con dato, con las columnas `day, station_id, pollutant, pollutant_code, unit, hour, value`.
@@ -61,6 +60,6 @@
 Las horas sin medición se descartan. `ug/m3` se normaliza a `µg/m3`. `hour` va de 1 a 24 (`h01` = de 00:00 a 01:00). Los IDs quedan como texto. Se sobrescribe la partición del día.
 **Por qué:** igual que en 005, el formato largo evita 24 columnas y simplifica las preguntas de gold (perfil horario, horas por encima del límite). Cuando una hora no tiene medición, la API directamente no manda la clave: no hay nada que imputar (el 1/12 faltaron 570 de 9.696 valores). La API escribe la misma unidad de dos formas, y sin normalizar los contaminantes quedarían partidos en dos grupos.
 
-## 013 · DAG con atraso de publicación (2026-12-14)
+## 013 · DAG con atraso de publicación (2026-12-15)
 **Decisión:** el DAG pasa a llamarse `air_quality_daily` (`dags/air_quality_daily.py`). Cada corrida procesa el día `data_interval_start - 4 días` (`LAG_DAYS = 4`). Si el día todavía no está publicado, `DataNotReadyError` no se convierte en `AirflowFailException`: la tarea falla normal y Airflow la reintenta (2 veces, cada 10 minutos). Un 4xx o una `InvalidResponseError` siguen fallando sin reintentar.
 **Por qué:** la API publica con unos 3 días de atraso (el 14/12 el último día disponible era el 11/12), así que 4 deja un día de margen. Pedir un día no publicado devuelve `[]` y no un error HTTP: sin el atraso, la mayoría de las corridas fallarían.

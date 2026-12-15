@@ -1,9 +1,16 @@
-# Imagen de Airflow con el paquete air_quality instalado, para que los DAGs puedan importarlo.
+# Imagen de Airflow con el paquete air_quality instalado.
 FROM apache/airflow:3.4.0
 
+# La imagen base trabaja en /opt/airflow:
+WORKDIR /opt/airflow
+
+# 1) Dependencias.
 COPY --chown=airflow:root pyproject.toml README.md ./
+
+RUN mkdir -p src/air_quality && touch src/air_quality/__init__.py \
+ && pip install --no-cache-dir . "apache-airflow==3.4.0"
+
+# 2) Código. 
 COPY --chown=airflow:root src/ ./src/
 
-# Se fija la versión de Airflow en el mismo pip install para que pip no actualice
-# librerías que Airflow necesita y lo rompa.
-RUN pip install --no-cache-dir . "apache-airflow==3.4.0"
+RUN pip install --no-cache-dir --no-deps --force-reinstall .
