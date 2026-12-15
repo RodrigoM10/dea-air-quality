@@ -47,6 +47,7 @@
 **Contexto:** la API de carburantes responde 503 desde el 10/12/2026 (ver 006) y la presentación es el 17/12.
 **Decisión:** se reemplaza por la API de calidad del aire de la Generalitat de Catalunya (dataset `tasf-thgu` del portal de datos abiertos, Socrata, sin key). El último estado con carburantes queda en el tag `v0.1-carburantes`. El repo pasa a llamarse `dea-air-quality` y el paquete `air_quality`. El renombre va en un PR propio, sin cambios de comportamiento.
 **Por qué:** es la fuente que menos cambia el código: un GET por día, JSON, sin key, con histórico desde 1991 para backfill, y con la misma forma de respuesta (una lista de registros con atributos y columnas de valores para despivotar). Se probó en Postman el 14/12: 404 filas por día (estación × contaminante, con 24 columnas horarias), 75 estaciones y 11 contaminantes. Un día todavía no publicado devuelve `[]` y una fecha inválida, `400`.
+**Actualizada por 013**
 
 ## 011 · Extract y validación de calidad del aire (2026-12-14)
 **Decisión:** `fetch_day` pide `GET {BASE_URL}/tasf-thgu.json` con `params={"data": "YYYY-MM-DDT00:00:00", "$limit": "5000"}` y guarda la respuesta tal cual en `bronze/air_quality/fecha=YYYY-MM-DD/response.json`. `validate_response` revisa, en orden: que la respuesta sea una lista, que no esté vacía, un mínimo de 300 filas, que todas las filas sean del día pedido (`data[:10]`) y que no se repita el par (`codi_eoi`, `contaminant`). Una lista vacía lanza `DataNotReadyError`; las demás reglas lanzan `InvalidResponseError`. Los reintentos no cambian (ver 003).
@@ -60,3 +61,6 @@
 Las horas sin medición se descartan. `ug/m3` se normaliza a `µg/m3`. `hour` va de 1 a 24 (`h01` = de 00:00 a 01:00). Los IDs quedan como texto. Se sobrescribe la partición del día.
 **Por qué:** igual que en 005, el formato largo evita 24 columnas y simplifica las preguntas de gold (perfil horario, horas por encima del límite). Cuando una hora no tiene medición, la API directamente no manda la clave: no hay nada que imputar (el 1/12 faltaron 570 de 9.696 valores). La API escribe la misma unidad de dos formas, y sin normalizar los contaminantes quedarían partidos en dos grupos.
 
+## 013 · DAG con atraso de publicación (2026-12-14)
+**Decisión:** el DAG pasa a llamarse `air_quality_daily` (`dags/air_quality_daily.py`). Cada corrida procesa el día `data_interval_start - 4 días` (`LAG_DAYS = 4`). Si el día todavía no está publicado, `DataNotReadyError` no se convierte en `AirflowFailException`: la tarea falla normal y Airflow la reintenta (2 veces, cada 10 minutos). Un 4xx o una `InvalidResponseError` siguen fallando sin reintentar.
+**Por qué:** la API publica con unos 3 días de atraso (el 14/12 el último día disponible era el 11/12), así que 4 deja un día de margen. Pedir un día no publicado devuelve `[]` y no un error HTTP: sin el atraso, la mayoría de las corridas fallarían.
