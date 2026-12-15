@@ -21,6 +21,7 @@
 ## 005 · Silver en Parquet, dos tablas (2026-12-13)
 **Decisión:** `transform.py` lee el JSON de bronze y escribe `silver/stations` (una fila por estación) y `silver/prices` (formato largo: una fila por estación y producto con precio). Los precios vacíos se descartan, las comas decimales pasan a punto y los IDs quedan como texto. Sobrescribe la partición del día.
 **Por qué:** el formato largo deja agregar productos nuevos sin cambiar columnas y simplifica las preguntas de gold. Los IDs como texto conservan ceros a la izquierda (`"01"`). Parquet guarda tipos y ocupa mucho menos que JSON.
+**Reemplazada por 012.**
 
 ## 006 · Desarrollo con datos de muestra por caída de la API (2026-12-13)
 **Contexto:** desde el 10/12/2026 la API REST del Ministerio responde 503 en todos sus endpoints (verificado el 10/12 y el 13/12). El servidor responde, pero el servicio REST no.
@@ -49,3 +50,11 @@
 ## 011 · Extract y validación de calidad del aire (2026-12-14)
 **Decisión:** `fetch_day` pide `GET {BASE_URL}/tasf-thgu.json` con `params={"data": "YYYY-MM-DDT00:00:00", "$limit": "5000"}` y guarda la respuesta tal cual en `bronze/air_quality/fecha=YYYY-MM-DD/response.json`. `validate_response` revisa, en orden: que la respuesta sea una lista, que no esté vacía, un mínimo de 300 filas, que todas las filas sean del día pedido (`data[:10]`) y que no se repita el par (`codi_eoi`, `contaminant`). Una lista vacía lanza `DataNotReadyError`; las demás reglas lanzan `InvalidResponseError`. Los reintentos no cambian (ver 003).
 **Por qué:** la API devuelve `200` con `[]` cuando el día todavía no se publicó (probado el 14/12 con el 13/12). Eso se arregla esperando, así que es un error aparte que sí se reintenta. Una fecha mal formada da `400` y falla sin reintentar. Un día completo trae ~404 filas (1/12/2026), así que 300 detecta respuestas incompletas. `$limit` hace falta porque Socrata corta en 1000 filas por defecto.
+
+## 012 · Silver de calidad del aire (2026-12-14)
+**Decisión:** `transform.py` lee el JSON de bronze y escribe dos tablas Parquet:
+- `silver/stations`: una fila por estación. La API trae una fila por estación y contaminante, así que se quitan los duplicados por `station_id`.
+- `silver/measurements`: formato largo, una fila por estación, contaminante y hora con dato, con las columnas `day, station_id, pollutant, pollutant_code, unit, hour, value`.
+
+Las horas sin medición se descartan. `ug/m3` se normaliza a `µg/m3`. `hour` va de 1 a 24 (`h01` = de 00:00 a 01:00). Los IDs quedan como texto. Se sobrescribe la partición del día.
+**Por qué:** igual que en 005, el formato largo evita 24 columnas y simplifica las preguntas de gold (perfil horario, horas por encima del límite). Cuando una hora no tiene medición, la API directamente no manda la clave: no hay nada que imputar (el 1/12 faltaron 570 de 9.696 valores). La API escribe la misma unidad de dos formas, y sin normalizar los contaminantes quedarían partidos en dos grupos.
