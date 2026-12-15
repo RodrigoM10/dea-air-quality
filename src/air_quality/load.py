@@ -19,29 +19,30 @@ TABLES = {
     "raw_stations": {
         "day": "DATE",
         "station_id": "VARCHAR(16)",
-        "brand": "VARCHAR(256)",
-        "address": "VARCHAR(256)",
-        "locality": "VARCHAR(256)",
-        "municipality": "VARCHAR(256)",
+        "station_name": "VARCHAR(256)",
+        "station_type": "VARCHAR(32)",
+        "area_type": "VARCHAR(32)",
         "municipality_id": "VARCHAR(16)",
-        "province": "VARCHAR(256)",
-        "province_id": "VARCHAR(8)",
-        "ccaa_id": "VARCHAR(8)",
-        "postal_code": "VARCHAR(16)",
+        "municipality": "VARCHAR(256)",
+        "county_id": "VARCHAR(8)",
+        "county": "VARCHAR(256)",
+        "altitude": "DOUBLE PRECISION",
         "latitude": "DOUBLE PRECISION",
         "longitude": "DOUBLE PRECISION",
-        "schedule": "VARCHAR(256)",
     },
-    "raw_prices": {
+    "raw_measurements": {
         "day": "DATE",
         "station_id": "VARCHAR(16)",
-        "product": "VARCHAR(64)",
-        "price": "DECIMAL(6,3)",
+        "pollutant": "VARCHAR(16)",
+        "pollutant_code": "VARCHAR(8)",
+        "unit": "VARCHAR(16)",  # en Redshift el largo es en bytes: "µ" ocupa 2
+        "hour": "SMALLINT",
+        "value": "DOUBLE PRECISION",
     },
 }
 
 # De qué carpeta de silver sale cada tabla de Redshift.
-SILVER_SOURCE = {"raw_stations": "stations", "raw_prices": "prices"}
+SILVER_SOURCE = {"raw_stations": "stations", "raw_measurements": "measurements"}
 
 
 def create_tables(engine: Engine, schema: str) -> None:
