@@ -12,67 +12,78 @@ import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-# Campos de la estación que pasan a silver:: nombre en la API -> nombre en silver.
+# Campos de la estación que pasan a silver: nombre en la API -> nombre en silver.
 STATION_COLUMNS = {
-    "IDEESS": "station_id",
-    "Rótulo": "brand",
-    "Dirección": "address",
-    "Localidad": "locality",
-    "Municipio": "municipality",
-    "IDMunicipio": "municipality_id",
-    "Provincia": "province",
-    "IDProvincia": "province_id",
-    "IDCCAA": "ccaa_id",
-    "C.P.": "postal_code",
-    "Latitud": "latitude",
-    "Longitud (WGS84)": "longitude",
-    "Horario": "schedule",
+    "codi_eoi": "station_id",
+    "nom_estacio": "station_name",
+    "tipus_estacio": "station_type",
+    "area_urbana": "area_type",
+    "codi_ine": "municipality_id",
+    "municipi": "municipality",
+    "codi_comarca": "county_id",
+    "nom_comarca": "county",
+    "altitud": "altitude",
+    "latitud": "latitude",
+    "longitud": "longitude",
 }
 
-# Todas las claves de precio empiezan así: "Precio Gasoleo A", "Precio Gasolina 95 E5", ...
-PRICE_PREFIX = "Precio "
+# Columnas horarias: "h01" es la hora de 00:00 a 01:00, ..., "h24" la de 23:00 a 24:00.
+HOURS = range(1, 25)
+
+# La API escribe la misma unidad de dos formas ("ug/m3" y "µg/m3"): se deja una sola.
+UNITS = {"ug/m3": "µg/m3"}
 
 
 def parse_number(value: str) -> float | None:
-    """Convierte un número con coma decimal ("1,459") a float. Si viene vacío, devuelve None."""
+    """Convierte un número en texto ("1.5" o "1,5") a float. Si viene vacío, devuelve None."""
     value = value.strip()
     if value == "":
         return None
     return float(value.replace(",", "."))
 
 
-def to_stations(data: dict[str, Any], day: date) -> pd.DataFrame:
-    """Arma la tabla de estaciones: una fila por estación, con columnas en inglés."""
+def to_stations(data: list[dict[str, Any]], day: date) -> pd.DataFrame:
+    """Arma la tabla de estaciones: una fila por estación, con columnas en inglés.
+
+    La API trae una fila por estación y contaminante, así que cada estación aparece
+    varias veces: se queda la primera.
+    """
     rows = []
-    for station in data["ListaEESSPrecio"]:
+    for record in data:
         row: dict[str, Any] = {"day": day}
         for api_name, column in STATION_COLUMNS.items():
-            row[column] = station.get(api_name, "").strip()
-        row["latitude"] = parse_number(row["latitude"])
-        row["longitude"] = parse_number(row["longitude"])
+            row[column] = record.get(api_name, "").strip()
+        for column in ("altitude", "latitude", "longitude"):
+            row[column] = parse_number(row[column])
         rows.append(row)
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows).drop_duplicates(subset="station_id", ignore_index=True)
 
 
-def to_prices(data: dict[str, Any], day: date) -> pd.DataFrame:
-    """Arma la tabla de precios en formato largo: una fila por estación y producto con precio."""
+def to_measurements(data: list[dict[str, Any]], day: date) -> pd.DataFrame:
+    """Arma la tabla de mediciones en formato largo: una fila por estación, contaminante y hora.
+
+    Si una hora no tiene medición, la API no manda esa clave: esa hora se descarta.
+    """
     rows = []
-    for station in data["ListaEESSPrecio"]:
-        for key, value in station.items():
-            if not key.startswith(PRICE_PREFIX):
-                continue
-            price = parse_number(value)
-            if price is None:  # la estación no vende ese producto
+    for record in data:
+        unit = record.get("unitats", "").strip()
+        for hour in HOURS:
+            value = record.get(f"h{hour:02d}")
+            if value is None:  # la estación no midió en esa hora
                 continue
             rows.append(
                 {
                     "day": day,
-                    "station_id": station["IDEESS"],
-                    "product": key.removeprefix(PRICE_PREFIX),
-                    "price": price,
+                    "station_id": record["codi_eoi"],
+                    "pollutant": record["contaminant"],
+                    "pollutant_code": record["magnitud"],
+                    "unit": UNITS.get(unit, unit),
+                    "hour": hour,
+                    "value": parse_number(value),
                 }
             )
-    return pd.DataFrame(rows, columns=["day", "station_id", "product", "price"])
+    columns = ["day", "station_id", "pollutant", "pollutant_code", "unit", "hour", "value"]
+    return pd.DataFrame(rows, columns=columns)
 
 
 def save_silver(df: pd.DataFrame, table: str, day: date, base_dir: Path) -> Path:
@@ -84,11 +95,13 @@ def save_silver(df: pd.DataFrame, table: str, day: date, base_dir: Path) -> Path
 
 
 def run_day(day: date, base_dir: Path) -> None:
-    """Lee el JSON de bronze de una fecha y escribe las tablas de estaciones y precios."""
-    raw_path = base_dir / "bronze" / "hist" / f"fecha={day.isoformat()}" / "response.json"
+    """Lee el JSON de bronze de una fecha y escribe las tablas de estaciones y mediciones."""
+    raw_path = base_dir / "bronze" / "air_quality" / f"fecha={day.isoformat()}" / "response.json"
     data = json.loads(raw_path.read_text(encoding="utf-8"))
     logger.info("Guardado %s", save_silver(to_stations(data, day), "stations", day, base_dir))
-    logger.info("Guardado %s", save_silver(to_prices(data, day), "prices", day, base_dir))
+    logger.info(
+        "Guardado %s", save_silver(to_measurements(data, day), "measurements", day, base_dir)
+    )
 
 
 def main() -> None:

@@ -1,0 +1,307 @@
+diff --git a/src/air_quality/transform.py b/src/air_quality/transform.py
+index cd2179f..8052059 100644
+--- a/src/air_quality/transform.py
++++ b/src/air_quality/transform.py
+@@ -12,67 +12,78 @@ import pandas as pd
+ 
+ logger = logging.getLogger(__name__)
+ 
+-# Campos de la estación que pasan a silver:: nombre en la API -> nombre en silver.
++# Campos de la estación que pasan a silver: nombre en la API -> nombre en silver.
+ STATION_COLUMNS = {
+-    "IDEESS": "station_id",
+-    "Rótulo": "brand",
+-    "Dirección": "address",
+-    "Localidad": "locality",
+-    "Municipio": "municipality",
+-    "IDMunicipio": "municipality_id",
+-    "Provincia": "province",
+-    "IDProvincia": "province_id",
+-    "IDCCAA": "ccaa_id",
+-    "C.P.": "postal_code",
+-    "Latitud": "latitude",
+-    "Longitud (WGS84)": "longitude",
+-    "Horario": "schedule",
++    "codi_eoi": "station_id",
++    "nom_estacio": "station_name",
++    "tipus_estacio": "station_type",
++    "area_urbana": "area_type",
++    "codi_ine": "municipality_id",
++    "municipi": "municipality",
++    "codi_comarca": "county_id",
++    "nom_comarca": "county",
++    "altitud": "altitude",
++    "latitud": "latitude",
++    "longitud": "longitude",
+ }
+ 
+-# Todas las claves de precio empiezan así: "Precio Gasoleo A", "Precio Gasolina 95 E5", ...
+-PRICE_PREFIX = "Precio "
++# Columnas horarias: "h01" es la hora de 00:00 a 01:00, ..., "h24" la de 23:00 a 24:00.
++HOURS = range(1, 25)
++
++# La API escribe la misma unidad de dos formas ("ug/m3" y "µg/m3"): se deja una sola.
++UNITS = {"ug/m3": "µg/m3"}
+ 
+ 
+ def parse_number(value: str) -> float | None:
+-    """Convierte un número con coma decimal ("1,459") a float. Si viene vacío, devuelve None."""
++    """Convierte un número en texto ("1.5" o "1,5") a float. Si viene vacío, devuelve None."""
+     value = value.strip()
+     if value == "":
+         return None
+     return float(value.replace(",", "."))
+ 
+ 
+-def to_stations(data: dict[str, Any], day: date) -> pd.DataFrame:
+-    """Arma la tabla de estaciones: una fila por estación, con columnas en inglés."""
++def to_stations(data: list[dict[str, Any]], day: date) -> pd.DataFrame:
++    """Arma la tabla de estaciones: una fila por estación, con columnas en inglés.
++
++    La API trae una fila por estación y contaminante, así que cada estación aparece
++    varias veces: se queda la primera.
++    """
+     rows = []
+-    for station in data["ListaEESSPrecio"]:
++    for record in data:
+         row: dict[str, Any] = {"day": day}
+         for api_name, column in STATION_COLUMNS.items():
+-            row[column] = station.get(api_name, "").strip()
+-        row["latitude"] = parse_number(row["latitude"])
+-        row["longitude"] = parse_number(row["longitude"])
++            row[column] = record.get(api_name, "").strip()
++        for column in ("altitude", "latitude", "longitude"):
++            row[column] = parse_number(row[column])
+         rows.append(row)
+-    return pd.DataFrame(rows)
++    return pd.DataFrame(rows).drop_duplicates(subset="station_id", ignore_index=True)
+ 
+ 
+-def to_prices(data: dict[str, Any], day: date) -> pd.DataFrame:
+-    """Arma la tabla de precios en formato largo: una fila por estación y producto con precio."""
++def to_measurements(data: list[dict[str, Any]], day: date) -> pd.DataFrame:
++    """Arma la tabla de mediciones en formato largo: una fila por estación, contaminante y hora.
++
++    Si una hora no tiene medición, la API no manda esa clave: esa hora se descarta.
++    """
+     rows = []
+-    for station in data["ListaEESSPrecio"]:
+-        for key, value in station.items():
+-            if not key.startswith(PRICE_PREFIX):
+-                continue
+-            price = parse_number(value)
+-            if price is None:  # la estación no vende ese producto
++    for record in data:
++        unit = record.get("unitats", "").strip()
++        for hour in HOURS:
++            value = record.get(f"h{hour:02d}")
++            if value is None:  # la estación no midió en esa hora
+                 continue
+             rows.append(
+                 {
+                     "day": day,
+-                    "station_id": station["IDEESS"],
+-                    "product": key.removeprefix(PRICE_PREFIX),
+-                    "price": price,
++                    "station_id": record["codi_eoi"],
++                    "pollutant": record["contaminant"],
++                    "pollutant_code": record["magnitud"],
++                    "unit": UNITS.get(unit, unit),
++                    "hour": hour,
++                    "value": parse_number(value),
+                 }
+             )
+-    return pd.DataFrame(rows, columns=["day", "station_id", "product", "price"])
++    columns = ["day", "station_id", "pollutant", "pollutant_code", "unit", "hour", "value"]
++    return pd.DataFrame(rows, columns=columns)
+ 
+ 
+ def save_silver(df: pd.DataFrame, table: str, day: date, base_dir: Path) -> Path:
+@@ -84,11 +95,13 @@ def save_silver(df: pd.DataFrame, table: str, day: date, base_dir: Path) -> Path
+ 
+ 
+ def run_day(day: date, base_dir: Path) -> None:
+-    """Lee el JSON de bronze de una fecha y escribe las tablas de estaciones y precios."""
+-    raw_path = base_dir / "bronze" / "hist" / f"fecha={day.isoformat()}" / "response.json"
++    """Lee el JSON de bronze de una fecha y escribe las tablas de estaciones y mediciones."""
++    raw_path = base_dir / "bronze" / "air_quality" / f"fecha={day.isoformat()}" / "response.json"
+     data = json.loads(raw_path.read_text(encoding="utf-8"))
+     logger.info("Guardado %s", save_silver(to_stations(data, day), "stations", day, base_dir))
+-    logger.info("Guardado %s", save_silver(to_prices(data, day), "prices", day, base_dir))
++    logger.info(
++        "Guardado %s", save_silver(to_measurements(data, day), "measurements", day, base_dir)
++    )
+ 
+ 
+ def main() -> None:
+diff --git a/tests/fixtures/hist_sample.json b/tests/fixtures/hist_sample.json
+deleted file mode 100644
+index dfb8844..0000000
+--- a/tests/fixtures/hist_sample.json
++++ /dev/null
+@@ -1,93 +0,0 @@
+-{
+-  "Fecha": "20/11/2026 0:00:00",
+-  "ListaEESSPrecio": [
+-    {
+-      "C.P.": "01240",
+-      "Dirección": "CALLE GASTEIZBIDEA, 59",
+-      "Horario": "L-D: 07:00-22:00",
+-      "Latitud": "42,842917",
+-      "Localidad": "ALEGRIA-DULANTZI         ",
+-      "Longitud (WGS84)": "-2,519194",
+-      "Margen": "D",
+-      "Municipio": "Alegría-Dulantzi",
+-      "Precio Adblue": "",
+-      "Precio Amoniaco": "",
+-      "Precio Biodiesel": "",
+-      "Precio Bioetanol": "",
+-      "Precio Biogas Natural Comprimido": "",
+-      "Precio Biogas Natural Licuado": "",
+-      "Precio Diésel Renovable": "",
+-      "Precio Gas Natural Comprimido": "",
+-      "Precio Gas Natural Licuado": "",
+-      "Precio Gases licuados del petróleo": "",
+-      "Precio Gasoleo A": "1,909",
+-      "Precio Gasoleo B": "",
+-      "Precio Gasoleo Premium": "",
+-      "Precio Gasolina 95 E10": "",
+-      "Precio Gasolina 95 E25": "",
+-      "Precio Gasolina 95 E5": "1,689",
+-      "Precio Gasolina 95 E5 Premium": "",
+-      "Precio Gasolina 95 E85": "",
+-      "Precio Gasolina 98 E10": "",
+-      "Precio Gasolina 98 E5": "",
+-      "Precio Gasolina Renovable": "",
+-      "Precio Hidrogeno": "",
+-      "Precio Metanol": "",
+-      "Provincia": "ARABA/ÁLAVA",
+-      "Remisión": "dm",
+-      "Rótulo": "ES DULANTZI REPSOL",
+-      "Tipo Venta": "P",
+-      "% BioEtanol": "0,0",
+-      "% Éster metílico": "0,0",
+-      "IDEESS": "14209",
+-      "IDMunicipio": "1",
+-      "IDProvincia": "01",
+-      "IDCCAA": "16"
+-    },
+-    {
+-      "C.P.": "28864",
+-      "Dirección": "CAMINO TORREJON 4",
+-      "Horario": "L-D: 24H",
+-      "Latitud": "40,528778",
+-      "Localidad": "AJALVIR",
+-      "Longitud (WGS84)": "-3,481639",
+-      "Margen": "D",
+-      "Municipio": "Ajalvir",
+-      "Precio Adblue": "",
+-      "Precio Amoniaco": "",
+-      "Precio Biodiesel": "",
+-      "Precio Bioetanol": "",
+-      "Precio Biogas Natural Comprimido": "",
+-      "Precio Biogas Natural Licuado": "",
+-      "Precio Diésel Renovable": "",
+-      "Precio Gas Natural Comprimido": "",
+-      "Precio Gas Natural Licuado": "",
+-      "Precio Gases licuados del petróleo": "",
+-      "Precio Gasoleo A": "1,709",
+-      "Precio Gasoleo B": "",
+-      "Precio Gasoleo Premium": "",
+-      "Precio Gasolina 95 E10": "",
+-      "Precio Gasolina 95 E25": "",
+-      "Precio Gasolina 95 E5": "1,449",
+-      "Precio Gasolina 95 E5 Premium": "",
+-      "Precio Gasolina 95 E85": "",
+-      "Precio Gasolina 98 E10": "",
+-      "Precio Gasolina 98 E5": "",
+-      "Precio Gasolina Renovable": "",
+-      "Precio Hidrogeno": "",
+-      "Precio Metanol": "",
+-      "Provincia": "MADRID",
+-      "Remisión": "dm",
+-      "Rótulo": "PLENERGY",
+-      "Tipo Venta": "P",
+-      "% BioEtanol": "0,0",
+-      "% Éster metílico": "0,0",
+-      "IDEESS": "15493",
+-      "IDMunicipio": "4277",
+-      "IDProvincia": "28",
+-      "IDCCAA": "13"
+-    }
+-  ],
+-  "Nota": "Muestra para tests: 2 estaciones reales copiadas de respuestas de la API.",
+-  "ResultadoConsulta": "OK"
+-}
+diff --git a/tests/test_transform.py b/tests/test_transform.py
+index bef79ab..b49820d 100644
+--- a/tests/test_transform.py
++++ b/tests/test_transform.py
+@@ -6,39 +6,46 @@ from pathlib import Path
+ 
+ import pandas as pd
+ 
+-from air_quality.transform import parse_number, save_silver, to_prices, to_stations
++from air_quality.transform import parse_number, save_silver, to_measurements, to_stations
+ 
+-DAY = date(2026, 11, 20)
++DAY = date(2026, 12, 1)
++# 3 filas reales del 1/12/2026: Reus NO (24 horas), L'Hospitalet PM10 (le faltan 3 horas)
++# y Reus CO (no trae ninguna hora). Reus aparece dos veces.
+ SAMPLE = json.loads(
+-    (Path(__file__).parent / "fixtures" / "hist_sample.json").read_text(encoding="utf-8")
++    (Path(__file__).parent / "fixtures" / "air_quality_sample.json").read_text(encoding="utf-8")
+ )
+ 
+ 
+ def test_parse_number() -> None:
+-    assert parse_number("1,459") == 1.459
+-    assert parse_number("-2,519194") == -2.519194
++    assert parse_number("41.150803") == 41.150803
++    assert parse_number("1,5") == 1.5
+     assert parse_number("") is None
+ 
+ 
+-def test_to_prices_skips_empty_prices() -> None:
+-    prices = to_prices(SAMPLE, DAY)
+-    # 2 estaciones con 2 productos cada una; los otros 21 precios vienen vacíos
+-    assert len(prices) == 4
+-    row = prices[(prices["station_id"] == "14209") & (prices["product"] == "Gasoleo A")]
+-    assert row["price"].iloc[0] == 1.909
++def test_to_measurements_one_row_per_hour_with_data() -> None:
++    measurements = to_measurements(SAMPLE, DAY)
++    # PM10 no trae h10, h11 ni h12; CO no trae ninguna hora.
++    assert len(measurements) == 24 + 21 + 0
++    row = measurements[(measurements["station_id"] == "43123005") & (measurements["hour"] == 8)]
++    assert row[row["pollutant"] == "NO"]["value"].iloc[0] == 82
+ 
+ 
+-def test_to_stations_cleans_fields() -> None:
++def test_to_measurements_normalizes_units() -> None:
++    units = set(to_measurements(SAMPLE, DAY)["unit"])
++    assert units == {"µg/m3"}  # el "ug/m3" de NO pasó a "µg/m3"
++
++
++def test_to_stations_one_row_per_station() -> None:
+     stations = to_stations(SAMPLE, DAY)
+-    first = stations.iloc[0]
+-    assert first["station_id"] == "14209"
+-    assert first["locality"] == "ALEGRIA-DULANTZI"  # sin los espacios del final
+-    assert first["province_id"] == "01"  # texto: conserva el cero
+-    assert first["latitude"] == 42.842917
++    assert len(stations) == 2  # Reus viene dos veces en la API
++    reus = stations[stations["station_id"] == "43123005"].iloc[0]
++    assert reus["station_type"] == "traffic"
++    assert reus["county_id"] == "08"  # texto: conserva el cero
++    assert reus["latitude"] == 41.150803
+ 
+ 
+ def test_save_silver_overwrites(tmp_path: Path) -> None:
+-    prices = to_prices(SAMPLE, DAY)
+-    save_silver(prices, "prices", DAY, tmp_path)
+-    path = save_silver(prices, "prices", DAY, tmp_path)
+-    assert len(pd.read_parquet(path)) == 4  # re-correr no duplica filas
++    measurements = to_measurements(SAMPLE, DAY)
++    save_silver(measurements, "measurements", DAY, tmp_path)
++    path = save_silver(measurements, "measurements", DAY, tmp_path)
++    assert len(pd.read_parquet(path)) == len(measurements)  # re-correr no duplica filas
