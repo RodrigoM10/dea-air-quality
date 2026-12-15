@@ -63,3 +63,7 @@ Las horas sin medición se descartan. `ug/m3` se normaliza a `µg/m3`. `hour` va
 ## 013 · DAG con atraso de publicación (2026-12-15)
 **Decisión:** el DAG pasa a llamarse `air_quality_daily` (`dags/air_quality_daily.py`). Cada corrida procesa el día `data_interval_start - 4 días` (`LAG_DAYS = 4`). Si el día todavía no está publicado, `DataNotReadyError` no se convierte en `AirflowFailException`: la tarea falla normal y Airflow la reintenta (2 veces, cada 10 minutos). Un 4xx o una `InvalidResponseError` siguen fallando sin reintentar.
 **Por qué:** la API publica con unos 3 días de atraso (el 14/12 el último día disponible era el 11/12), así que 4 deja un día de margen. Pedir un día no publicado devuelve `[]` y no un error HTTP: sin el atraso, la mayoría de las corridas fallarían.
+
+## 014 · Profiling de raw en un notebook (2026-12-15)
+**Decisión:** `notebooks/01_profiling.ipynb` perfila `raw_measurements` y `raw_stations` del 1/10 al 9/12/2026 y se commitea con sus salidas. `ipykernel`, `python-dotenv` y `matplotlib` van como dependencias de desarrollo.
+**Por qué:** las reglas de dbt (tests, snapshot, seeds) salen de datos medidos y no de supuestos. Se lee raw porque es lo que va a modelar dbt. El notebook no forma parte del pipeline: ni Airflow ni la imagen de Docker lo necesitan.
