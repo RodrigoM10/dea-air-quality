@@ -6,39 +6,46 @@ from pathlib import Path
 
 import pandas as pd
 
-from air_quality.transform import parse_number, save_silver, to_prices, to_stations
+from air_quality.transform import parse_number, save_silver, to_measurements, to_stations
 
-DAY = date(2026, 11, 20)
+DAY = date(2026, 12, 1)
+# 3 filas reales del 1/12/2026: Reus NO (24 horas), L'Hospitalet PM10 (le faltan 3 horas)
+# y Reus CO (no trae ninguna hora). Reus aparece dos veces.
 SAMPLE = json.loads(
-    (Path(__file__).parent / "fixtures" / "hist_sample.json").read_text(encoding="utf-8")
+    (Path(__file__).parent / "fixtures" / "air_quality_sample.json").read_text(encoding="utf-8")
 )
 
 
 def test_parse_number() -> None:
-    assert parse_number("1,459") == 1.459
-    assert parse_number("-2,519194") == -2.519194
+    assert parse_number("41.150803") == 41.150803
+    assert parse_number("1,5") == 1.5
     assert parse_number("") is None
 
 
-def test_to_prices_skips_empty_prices() -> None:
-    prices = to_prices(SAMPLE, DAY)
-    # 2 estaciones con 2 productos cada una; los otros 21 precios vienen vacíos
-    assert len(prices) == 4
-    row = prices[(prices["station_id"] == "14209") & (prices["product"] == "Gasoleo A")]
-    assert row["price"].iloc[0] == 1.909
+def test_to_measurements_one_row_per_hour_with_data() -> None:
+    measurements = to_measurements(SAMPLE, DAY)
+    # PM10 no trae h10, h11 ni h12; CO no trae ninguna hora.
+    assert len(measurements) == 24 + 21 + 0
+    row = measurements[(measurements["station_id"] == "43123005") & (measurements["hour"] == 8)]
+    assert row[row["pollutant"] == "NO"]["value"].iloc[0] == 82
 
 
-def test_to_stations_cleans_fields() -> None:
+def test_to_measurements_normalizes_units() -> None:
+    units = set(to_measurements(SAMPLE, DAY)["unit"])
+    assert units == {"µg/m3"}  # el "ug/m3" de NO pasó a "µg/m3"
+
+
+def test_to_stations_one_row_per_station() -> None:
     stations = to_stations(SAMPLE, DAY)
-    first = stations.iloc[0]
-    assert first["station_id"] == "14209"
-    assert first["locality"] == "ALEGRIA-DULANTZI"  # sin los espacios del final
-    assert first["province_id"] == "01"  # texto: conserva el cero
-    assert first["latitude"] == 42.842917
+    assert len(stations) == 2  # Reus viene dos veces en la API
+    reus = stations[stations["station_id"] == "43123005"].iloc[0]
+    assert reus["station_type"] == "traffic"
+    assert reus["county_id"] == "08"  # texto: conserva el cero
+    assert reus["latitude"] == 41.150803
 
 
 def test_save_silver_overwrites(tmp_path: Path) -> None:
-    prices = to_prices(SAMPLE, DAY)
-    save_silver(prices, "prices", DAY, tmp_path)
-    path = save_silver(prices, "prices", DAY, tmp_path)
-    assert len(pd.read_parquet(path)) == 4  # re-correr no duplica filas
+    measurements = to_measurements(SAMPLE, DAY)
+    save_silver(measurements, "measurements", DAY, tmp_path)
+    path = save_silver(measurements, "measurements", DAY, tmp_path)
+    assert len(pd.read_parquet(path)) == len(measurements)  # re-correr no duplica filas
