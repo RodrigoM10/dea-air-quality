@@ -23,9 +23,11 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "ipykernel>=7.4.0",
+    "matplotlib>=3.11.2",
     "mypy>=2.4.1",
     "pandas-stubs>=3.1.2.261202",
     "pytest>=9.2.0",
+    "python-dotenv>=1.2.4",
     "ruff>=0.17.6",
     "types-requests>=2.33.0.20261030",
 ]
