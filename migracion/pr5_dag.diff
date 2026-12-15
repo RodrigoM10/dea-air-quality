@@ -1,0 +1,57 @@
+diff --git a/dags/carburantes_diario.py b/dags/air_quality_daily.py
+similarity index 73%
+rename from dags/carburantes_diario.py
+rename to dags/air_quality_daily.py
+index 0804e44..c119b49 100644
+--- a/dags/carburantes_diario.py
++++ b/dags/air_quality_daily.py
+@@ -1,6 +1,7 @@
+ """DAG diario: extrae un día de la API, lo pasa a Parquet y lo carga en Redshift.
+ 
+-Cada corrida procesa el día que empieza en data_interval_start. La lógica vive en
++Cada corrida procesa el día data_interval_start - LAG_DAYS, porque la API publica cada
++día con unos 3 días de atraso. La lógica vive en
+ src/air_quality/ (con tests); este archivo solo decide el orden y los reintentos.
+ """
+ 
+@@ -17,22 +18,29 @@ from air_quality.errors import InvalidResponseError
+ 
+ BASE_DIR = Path(os.getenv("DATA_DIR", "data"))
+ 
++# La API publica con ~3 días de atraso (el 14/12 el último día era el 11/12): se deja 1 de margen.
++LAG_DAYS = 4
++
+ 
+ @dag(
+-    # Todos los días a las 6:00 UTC se procesa el día anterior completo.
++    # Todos los días a las 6:00 UTC se procesa el día de hace LAG_DAYS + 1 días.
+     schedule=CronDataIntervalTimetable("0 6 * * *", timezone="UTC"),
+     start_date=datetime(2026, 11, 1),  # desde acá se puede hacer backfill
+     catchup=False,  # no corre todos los días pasados al activarlo ; eso se hace con backfill
+     max_active_runs=1,
+     default_args={"retries": 2, "retry_delay": timedelta(minutes=10)},
+-    tags=["carburantes"],
++    tags=["air_quality"],
+ )
+-def carburantes_diario() -> None:
++def air_quality_daily() -> None:
+     @task
+     def extract_day(data_interval_start: datetime | None = None) -> str:
+-        """Baja el día de la API a bronze. Un 4xx o una respuesta inválida fallan sin reintentos."""
++        """Baja el día de la API a bronze. Un 4xx o una respuesta inválida fallan sin reintentos.
++
++        Si el día todavía no se publicó (DataNotReadyError), la tarea falla normal y Airflow
++        la reintenta.
++        """
+         assert data_interval_start is not None
+-        day = data_interval_start.date()
++        day = data_interval_start.date() - timedelta(days=LAG_DAYS)
+         try:
+             extract.run_day(day, BASE_DIR)
+         except (requests.HTTPError, InvalidResponseError) as e:
+@@ -54,4 +62,4 @@ def carburantes_diario() -> None:
+     load_day(transform_day(extract_day()))
+ 
+ 
+-carburantes_diario()
++air_quality_daily()
