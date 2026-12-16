@@ -23,6 +23,13 @@ models:
       +materialized: view  # 1 a 1 con raw, sin costo de almacenamiento
     intermediate:
       +materialized: ephemeral  # no se crea en la base: se inyecta como CTE donde se usa
+    marts:
+      +materialized: table  # dimensiones: se reconstruyen enteras en cada build (el hecho pisa esto con incremental)
+
+vars:
+  lookback_days: 3  # días hacia atrás que el hecho reprocesa en cada corrida incremental
+  dim_date_start: "2025-01-01"  # primer día de dim_date (inclusive)
+  dim_date_end: "2028-01-01"  # último día de dim_date (exclusive)
 
 seeds:
   air_quality:
