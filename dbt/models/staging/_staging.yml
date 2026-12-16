@@ -1,0 +1,94 @@
+version: 2
+
+models:
+  - name: stg_measurements
+    description: >
+      Mediciones horarias, una fila por estación, contaminante, día y hora con dato.
+      1 a 1 con raw_measurements: renombra y tipa, sin reglas de negocio.
+    columns:
+      - name: measurement_id
+        description: Clave de la fila, estación-contaminante-día-hora (por ejemplo 43148003-SO2-2026-12-01-09).
+        data_tests: [unique, not_null]
+      - name: station_id
+        description: Código EOI de la estación.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_stations')
+                field: station_id
+      - name: pollutant
+        description: Contaminante (NO2, O3, PM10, SO2, H2S, C6H6...).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('pollutant_limits')
+                field: pollutant
+      - name: pollutant_code
+        description: Código numérico del contaminante en la API (magnitud), uno a uno con el nombre.
+      - name: measurement_date
+        description: Día de la medición.
+        data_tests: [not_null]
+      - name: hour
+        description: Hora local de Cataluña, de 1 a 24 (1 = de 00:00 a 01:00).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+                quote: false
+      - name: value
+        description: Valor medido, en la unidad de la columna unit.
+        data_tests: [not_null]
+      - name: unit
+        description: Unidad del valor (µg/m3, o mg/m3 para CO).
+
+  - name: stg_stations
+    description: >
+      Atributos de cada estación según la API, una fila por estación y día.
+      1 a 1 con raw_stations. Base del snapshot de estaciones (T13).
+    columns:
+      - name: station_day_id
+        description: Clave de la fila, estación-día (por ejemplo 43148003-2026-12-01).
+        data_tests: [unique, not_null]
+      - name: station_id
+        description: Código EOI de la estación.
+        data_tests: [not_null]
+      - name: measurement_date
+        description: Día en que la API informó estos atributos.
+        data_tests: [not_null]
+      - name: station_name
+        description: Nombre de la estación.
+      - name: station_type
+        description: Tipo de estación según la fuente de contaminación cercana.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [traffic, background, industrial]
+      - name: area_type
+        description: Tipo de zona.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [urban, suburban, rural]
+      - name: municipality
+        description: Municipio.
+      - name: county
+        description: Comarca.
+      - name: latitude
+        description: Latitud en grados (WGS84).
+        data_tests:
+          - not_null
+          - value_between:  # caja amplia alrededor de Cataluña (40,5 a 42,9)
+              arguments:
+                min_value: 40
+                max_value: 43
+      - name: longitude
+        description: Longitud en grados (WGS84).
+        data_tests:
+          - not_null
+          - value_between:  # caja amplia alrededor de Cataluña (0,2 a 3,3)
+              arguments:
+                min_value: 0
+                max_value: 3.5

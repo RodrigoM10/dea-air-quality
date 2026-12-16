@@ -34,6 +34,19 @@ HOURS = range(1, 25)
 UNITS = {"ug/m3": "µg/m3"}
 
 
+def parse_coordinates(record: dict[str, Any]) -> tuple[float | None, float | None]:
+    """Devuelve (latitud, longitud) de una fila de la API.
+
+    Usa geocoded_column, que trae números. latitud y longitud son texto y algunos días
+    llegan sin el punto decimal ("4142611"). Si no hay geocoded_column, usa esos dos.
+    """
+    point = record.get("geocoded_column")
+    if point:
+        longitude, latitude = point["coordinates"]  # GeoJSON: primero la longitud
+        return float(latitude), float(longitude)
+    return parse_number(record.get("latitud", "")), parse_number(record.get("longitud", ""))
+
+
 def parse_number(value: str) -> float | None:
     """Convierte un número en texto ("1.5" o "1,5") a float. Si viene vacío, devuelve None."""
     value = value.strip()
@@ -53,8 +66,8 @@ def to_stations(data: list[dict[str, Any]], day: date) -> pd.DataFrame:
         row: dict[str, Any] = {"day": day}
         for api_name, column in STATION_COLUMNS.items():
             row[column] = record.get(api_name, "").strip()
-        for column in ("altitude", "latitude", "longitude"):
-            row[column] = parse_number(row[column])
+        row["altitude"] = parse_number(row["altitude"])
+        row["latitude"], row["longitude"] = parse_coordinates(record)
         rows.append(row)
     return pd.DataFrame(rows).drop_duplicates(subset="station_id", ignore_index=True)
 

@@ -15,3 +15,23 @@ flags:
   # Un warning de deprecación corta la ejecución: el proyecto queda listo para dbt v2.
   warn_error_options:
     error: ["Deprecations"]
+
+# Configuración por carpeta: la capa define cómo se materializa.
+models:
+  air_quality:
+    staging:
+      +materialized: view  # 1 a 1 con raw (la fuente)
+
+# Configuración de seeds: datos de referencia.
+seeds:
+  air_quality:
+    pollutant_limits:
+      +column_types:
+        pollutant: varchar(16)
+        unit: varchar(16)  # en bytes: "µ" ocupa 2
+        hourly_limit: double precision
+        max_value: double precision
+    station_groups:
+      +column_types:
+        station_id: varchar(16)  # texto, como en raw: dbt lo inferiría como número
+        station_group: varchar(32)
