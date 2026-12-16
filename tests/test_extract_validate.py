@@ -41,10 +41,23 @@ def test_different_date_raises() -> None:
         validate_response(data, DAY, min_rows=1)
 
 
-def test_duplicated_station_and_pollutant_raises() -> None:
+def test_duplicated_rows_with_same_values_are_accepted() -> None:
+    # Caso: Barcelona (Navas)
     data = make_response()
-    data.append({"codi_eoi": "0", "contaminant": "NO2", "data": "2026-12-01T00:00:00.000"})
-    with pytest.raises(InvalidResponseError, match="Duplicated"):
+    data[0]["h01"] = "32"
+    data.append(
+        {"codi_eoi": "0", "contaminant": "NO2", "data": "2026-12-01T00:00:00.000", "h01": "32"}
+    )
+    validate_response(data, DAY, min_rows=1)  # no lanza
+
+
+def test_duplicated_rows_with_different_values_raise() -> None:
+    data = make_response()
+    data[0]["h01"] = "32"
+    data.append(
+        {"codi_eoi": "0", "contaminant": "NO2", "data": "2026-12-01T00:00:00.000", "h01": "40"}
+    )
+    with pytest.raises(InvalidResponseError, match="different values"):
         validate_response(data, DAY, min_rows=1)
 
 

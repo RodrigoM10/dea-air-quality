@@ -83,7 +83,9 @@ def to_measurements(data: list[dict[str, Any]], day: date) -> pd.DataFrame:
                 }
             )
     columns = ["day", "station_id", "pollutant", "pollutant_code", "unit", "hour", "value"]
-    return pd.DataFrame(rows, columns=columns)
+    return pd.DataFrame(rows, columns=columns).drop_duplicates(
+        subset=["station_id", "pollutant", "hour"], ignore_index=True
+    )
 
 
 def save_silver(df: pd.DataFrame, table: str, day: date, base_dir: Path) -> Path:

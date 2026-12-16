@@ -32,7 +32,14 @@ def test_to_measurements_one_row_per_hour_with_data() -> None:
 
 def test_to_measurements_normalizes_units() -> None:
     units = set(to_measurements(SAMPLE, DAY)["unit"])
-    assert units == {"µg/m3"}  # el "ug/m3" de NO pasó a "µg/m3"
+    assert units == {"µg/m3"}
+
+
+def test_to_measurements_drops_duplicated_rows() -> None:
+    # La API puede repetir la misma fila (decisión 015): no tiene que duplicar mediciones.
+    reus_no = next(r for r in SAMPLE if r["codi_eoi"] == "43123005" and r["contaminant"] == "NO")
+    measurements = to_measurements([reus_no, dict(reus_no)], DAY)
+    assert len(measurements) == 24
 
 
 def test_to_stations_one_row_per_station() -> None:
