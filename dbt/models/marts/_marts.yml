@@ -1,0 +1,154 @@
+version: 2
+
+models:
+  - name: fct_measurement_hourly
+    description: >
+      Hecho del esquema estrella: una medición por estación, contaminante, día y hora.
+      Incremental por día (delete+insert): cada corrida recalcula los últimos lookback_days días.
+      Cada fila apunta a la versión de la estación vigente ese día.
+    columns:
+      - name: measurement_id
+        description: Clave de la fila, estación-contaminante-día-hora (la misma de stg_measurements).
+        data_tests: [unique, not_null]
+      - name: station_key
+        description: Versión de la estación vigente el día de la medición.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_station')
+                field: station_key
+      - name: station_id
+        description: Código EOI de la estación. Para filtrar sin pasar por la versión.
+        data_tests: [not_null]
+      - name: municipality_id
+        description: Municipio de la estación ese día (el de su versión).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_geography')
+                field: municipality_id
+      - name: pollutant
+        description: Contaminante.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_pollutant')
+                field: pollutant
+      - name: measurement_date
+        description: Día de la medición.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_day
+      - name: hour
+        description: Hora local, de 1 a 24 (1 = de 00:00 a 01:00). Dimensión degenerada.
+        data_tests: [not_null]
+      - name: value
+        description: Valor medido, en la unidad del contaminante (dim_pollutant.unit).
+        data_tests: [not_null]
+
+  - name: dim_station
+    description: >
+      Estaciones con historia (SCD2): una fila por versión, desde snap_stations.
+      La primera versión arranca en 1900-01-01 y la vigente termina en 9999-12-31.
+      Coordenadas y altitud son las actuales (de int_stations_latest).
+    columns:
+      - name: station_key
+        description: Clave de la versión (dbt_scd_id del snapshot).
+        data_tests: [unique, not_null]
+      - name: station_id
+        description: Código EOI de la estación. Se repite una vez por versión.
+        data_tests: [not_null]
+      - name: station_name
+        description: Nombre de la estación en esta versión.
+      - name: station_type
+        description: Tipo de estación en esta versión (traffic, background, industrial).
+      - name: area_type
+        description: Tipo de zona en esta versión (urban, suburban, rural).
+      - name: municipality_id
+        description: Municipio en esta versión.
+      - name: station_group
+        description: petrochemical (seed station_groups) o rest.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [petrochemical, rest]
+      - name: latitude
+        description: Latitud actual.
+      - name: longitude
+        description: Longitud actual.
+      - name: altitude
+        description: Altitud actual, en metros.
+      - name: valid_from
+        description: Primer día de la versión (inclusive).
+        data_tests: [not_null]
+      - name: valid_to
+        description: Día en que la reemplazó la versión siguiente (exclusive). 9999-12-31 si está vigente.
+        data_tests: [not_null]
+      - name: is_current
+        description: Verdadero en la versión vigente.
+
+  - name: dim_pollutant
+    description: Contaminantes, con su unidad y límites (seed pollutant_limits) y el código de la API.
+    columns:
+      - name: pollutant
+        description: Contaminante.
+        data_tests: [unique, not_null]
+      - name: pollutant_code
+        description: Código numérico en la API (magnitud). Vacío si el contaminante todavía no tiene mediciones.
+      - name: unit
+        description: Unidad de las mediciones y de los límites.
+      - name: hourly_limit
+        description: Valor horario que cuenta como superación. Vacío si no hay límite horario.
+      - name: max_value
+        description: Máximo físico plausible.
+      - name: has_hourly_limit
+        description: Verdadero si el contaminante tiene límite horario.
+
+  - name: dim_geography
+    description: Municipios con su comarca y su provincia. Una fila por municipio.
+    columns:
+      - name: municipality_id
+        description: Código INE del municipio.
+        data_tests: [unique, not_null]
+      - name: municipality
+        description: Municipio.
+      - name: county_id
+        description: Código de la comarca.
+        data_tests: [not_null]
+      - name: county
+        description: Comarca.
+      - name: province_id
+        description: Código de la provincia (dos primeros dígitos del código INE).
+      - name: province
+        description: Provincia.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [Barcelona, Girona, Lleida, Tarragona]
+
+  - name: dim_date
+    description: Calendario, un día por fila y sin huecos, entre las vars dim_date_start y dim_date_end.
+    columns:
+      - name: date_day
+        description: Día.
+        data_tests: [unique, not_null]
+      - name: year
+        description: Año.
+      - name: month
+        description: Mes, de 1 a 12.
+      - name: year_month
+        description: Año y mes como texto (2026-12), para agrupar.
+      - name: day_of_month
+        description: Día del mes.
+      - name: day_of_week
+        description: Día de la semana, de 1 (lunes) a 7 (domingo).
+      - name: is_weekend
+        description: Verdadero los sábados y domingos.
