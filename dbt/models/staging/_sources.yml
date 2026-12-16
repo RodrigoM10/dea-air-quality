@@ -1,0 +1,45 @@
+version: 2
+
+# source() se usa solo en staging. El resto del proyecto lee con ref().
+sources:
+  - name: raw
+    description: Tablas que carga Airflow (load.py) con DELETE + INSERT por día. dbt solo las lee.
+    schema: "{{ target.schema }}"
+    quoting:
+      schema: true  # el schema empieza con un número: siempre entre comillas
+    tables:
+      - name: raw_stations
+        description: Una fila por estación y día, con los atributos que trae la API ese día.
+        columns:
+          - name: day
+            description: Día de la medición (partición de carga).
+            data_tests: [not_null]
+          - name: station_id
+            description: Código EOI de la estación (codi_eoi).
+            data_tests: [not_null]
+          - name: station_type
+            description: Tipo de estación (traffic, background, industrial).
+          - name: area_type
+            description: Tipo de zona (urbana, suburbana, rural).
+          - name: county
+            description: Comarca.
+
+      - name: raw_measurements
+        description: Una fila por estación, contaminante, día y hora con dato (formato largo).
+        columns:
+          - name: day
+            description: Día de la medición.
+            data_tests: [not_null]
+          - name: station_id
+            description: Código EOI de la estación.
+            data_tests: [not_null]
+          - name: pollutant
+            description: Contaminante (NO2, O3, PM10, SO2, H2S, C6H6...).
+            data_tests: [not_null]
+          - name: hour
+            description: Hora de 1 a 24 (h01 = de 00:00 a 01:00).
+            data_tests: [not_null]
+          - name: value
+            description: Valor medido, en la unidad de la columna unit.
+          - name: unit
+            description: Unidad (µg/m3, o mg/m3 para CO).

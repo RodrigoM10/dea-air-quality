@@ -17,10 +17,12 @@ x-airflow-common: &airflow-common
     AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: "30"
     AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
     DATA_DIR: /opt/airflow/data  # pisa el valor de .env: dentro del contenedor
+    DBT_PROFILES_DIR: /opt/airflow/dbt
   volumes:
     - ./dags:/opt/airflow/dags
     - ./logs:/opt/airflow/logs
     - ./data:/opt/airflow/data
+    - ./dbt:/opt/airflow/dbt
   user: "${AIRFLOW_UID:-50000}:0"
   depends_on: &airflow-common-depends-on
     postgres:
@@ -102,6 +104,18 @@ services:
       <<: *airflow-common-depends-on
       airflow-init:
         condition: service_completed_successfully
+
+  dbt:  # dbt como línea de comandos: docker compose run --rm dbt debug
+    image: dea-air-quality-airflow
+    profiles: ["cli"]  # no arranca con docker compose up
+    env_file: .env
+    environment:
+      DBT_PROFILES_DIR: /opt/airflow/dbt
+    volumes:
+      - ./dbt:/opt/airflow/dbt
+    working_dir: /opt/airflow/dbt
+    entrypoint: ["/opt/dbt_venv/bin/dbt"]
+    user: "${AIRFLOW_UID:-50000}:0"
 
 volumes:
   airflow-db:
