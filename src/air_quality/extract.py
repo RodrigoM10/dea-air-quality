@@ -13,6 +13,8 @@ from air_quality.constants import BASE_URL, DATASET, MIN_ROWS, ROW_LIMIT, TIMEOU
 from air_quality.errors import ApiUnavailableError, DataNotReadyError, InvalidResponseError
 
 logger = logging.getLogger(__name__)
+# Columnas horarias de la API
+HOURS = [f"h{h:02d}" for h in range(1, 25)]
 
 
 def validate_response(data: Any, day: date, min_rows: int = MIN_ROWS) -> None:
@@ -30,7 +32,9 @@ def validate_response(data: Any, day: date, min_rows: int = MIN_ROWS) -> None:
 
     Raises:
         DataNotReadyError: Si la lista viene vacía (el día todavía no se publicó).
-        InvalidResponseError: Si falla alguna otra regla. El mensaje dice cuál.
+        InvalidResponseError: Si falla alguna otra regla, incluido un par
+         (codi_eoi, contaminant) repetido con valores horarios distintos.
+         Un par repetido con valores idénticos se acepta con un warning.
     """
     if not isinstance(data, list):
         raise InvalidResponseError(f"Response is not a list: {type(data).__name__}")
@@ -48,10 +52,21 @@ def validate_response(data: Any, day: date, min_rows: int = MIN_ROWS) -> None:
             f"Response dates {sorted(days)} do not match requested date {day.isoformat()!r}"
         )
 
-    keys = [(row.get("codi_eoi"), row.get("contaminant")) for row in data]
-    if len(keys) != len(set(keys)):
+    values_by_key: dict[tuple[Any, Any], set[tuple[Any, ...]]] = {}
+    for row in data:
+        key = (row.get("codi_eoi"), row.get("contaminant"))
+        values_by_key.setdefault(key, set()).add(tuple(row.get(h) for h in HOURS))
+
+    conflicting = sorted(k for k, values in values_by_key.items() if len(values) > 1)
+    if conflicting:
         raise InvalidResponseError(
-            f"Duplicated (codi_eoi, contaminant): {len(keys) - len(set(keys))} repeated"
+            f"Duplicated (codi_eoi, contaminant) with different values: {conflicting}"
+        )
+
+    repeated = len(data) - len(values_by_key)
+    if repeated:
+        logger.warning(
+            "%d duplicated rows with identical values, kept for silver to dedupe", repeated
         )
 
 
