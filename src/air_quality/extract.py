@@ -35,6 +35,8 @@ def validate_response(data: Any, day: date, min_rows: int = MIN_ROWS) -> None:
         InvalidResponseError: Si falla alguna otra regla, incluido un par
          (codi_eoi, contaminant) repetido con valores horarios distintos.
          Un par repetido con valores idénticos se acepta con un warning.
+         Una fila sin ningún valor horario no cuenta para los duplicados
+         (no aporta mediciones) y se registra con un warning.
     """
     if not isinstance(data, list):
         raise InvalidResponseError(f"Response is not a list: {type(data).__name__}")
@@ -52,8 +54,15 @@ def validate_response(data: Any, day: date, min_rows: int = MIN_ROWS) -> None:
             f"Response dates {sorted(days)} do not match requested date {day.isoformat()!r}"
         )
 
+    # Filas sin ninguna hora: no generan mediciones en silver, así que no compiten
+    # con la fila que sí trae datos (caso Barcelona (Navas), marzo de 2026).
+    with_values = [row for row in data if any(row.get(h) is not None for h in HOURS)]
+    empty = len(data) - len(with_values)
+    if empty:
+        logger.warning("%d rows without hourly values, ignored for duplicate check", empty)
+
     values_by_key: dict[tuple[Any, Any], set[tuple[Any, ...]]] = {}
-    for row in data:
+    for row in with_values:
         key = (row.get("codi_eoi"), row.get("contaminant"))
         values_by_key.setdefault(key, set()).add(tuple(row.get(h) for h in HOURS))
 
@@ -63,7 +72,7 @@ def validate_response(data: Any, day: date, min_rows: int = MIN_ROWS) -> None:
             f"Duplicated (codi_eoi, contaminant) with different values: {conflicting}"
         )
 
-    repeated = len(data) - len(values_by_key)
+    repeated = len(with_values) - len(values_by_key)
     if repeated:
         logger.warning(
             "%d duplicated rows with identical values, kept for silver to dedupe", repeated
