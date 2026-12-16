@@ -1,0 +1,17 @@
+name: air_quality
+version: "1.0.0"
+profile: air_quality
+require-dbt-version: [">=1.12.0", "<2.0.0"]
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+snapshot-paths: ["snapshots"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+
+clean-targets: ["target", "dbt_packages"]
+
+flags:
+  # Un warning de deprecación corta la ejecución: el proyecto queda listo para dbt v2.
+  warn_error_options:
+    error: ["Deprecations"]
