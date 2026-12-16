@@ -20,9 +20,10 @@ flags:
 models:
   air_quality:
     staging:
-      +materialized: view  # 1 a 1 con raw (la fuente)
+      +materialized: view  # 1 a 1 con raw, sin costo de almacenamiento
+    intermediate:
+      +materialized: ephemeral  # no se crea en la base: se inyecta como CTE donde se usa
 
-# Configuración de seeds: datos de referencia.
 seeds:
   air_quality:
     pollutant_limits:
