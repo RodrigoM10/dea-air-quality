@@ -83,9 +83,14 @@ def to_measurements(data: list[dict[str, Any]], day: date) -> pd.DataFrame:
                 }
             )
     columns = ["day", "station_id", "pollutant", "pollutant_code", "unit", "hour", "value"]
-    return pd.DataFrame(rows, columns=columns).drop_duplicates(
-        subset=["station_id", "pollutant", "hour"], ignore_index=True
-    )
+    df = pd.DataFrame(rows, columns=columns)
+    key = ["station_id", "pollutant", "hour"]
+    conflict = df.groupby(key)["value"].transform("nunique") > 1
+    if conflict.any():
+        logger.warning(
+            "%d hours with conflicting values dropped", df[conflict][key].drop_duplicates().shape[0]
+        )
+    return df[~conflict].drop_duplicates(subset=key, ignore_index=True)
 
 
 def save_silver(df: pd.DataFrame, table: str, day: date, base_dir: Path) -> Path:
@@ -96,10 +101,28 @@ def save_silver(df: pd.DataFrame, table: str, day: date, base_dir: Path) -> Path
     return path
 
 
+# Campos sin los cuales una fila no se puede usar en silver.
+REQUIRED_FIELDS = ("codi_eoi", "contaminant", "magnitud")
+
+
+def drop_incomplete_rows(data: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Descarta las filas a las que les falta un campo obligatorio (decisión 019).
+
+    En marzo de 2026 la API manda filas sin contaminante, nombre de estación ni unidad,
+    y con coordenadas en 0: no se puede saber qué miden.
+    """
+    complete = [r for r in data if all(r.get(f) not in (None, "") for f in REQUIRED_FIELDS)]
+    if len(complete) < len(data):
+        logger.warning(
+            "%d rows without %s dropped", len(data) - len(complete), "/".join(REQUIRED_FIELDS)
+        )
+    return complete
+
+
 def run_day(day: date, base_dir: Path) -> None:
     """Lee el JSON de bronze de una fecha y escribe las tablas de estaciones y mediciones."""
     raw_path = base_dir / "bronze" / "air_quality" / f"fecha={day.isoformat()}" / "response.json"
-    data = json.loads(raw_path.read_text(encoding="utf-8"))
+    data = drop_incomplete_rows(json.loads(raw_path.read_text(encoding="utf-8")))
     logger.info("Guardado %s", save_silver(to_stations(data, day), "stations", day, base_dir))
     logger.info(
         "Guardado %s", save_silver(to_measurements(data, day), "measurements", day, base_dir)
