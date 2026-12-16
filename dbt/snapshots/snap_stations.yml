@@ -1,0 +1,45 @@
+version: 2
+
+snapshots:
+  - name: snap_stations
+    relation: ref('int_stations_latest')
+    description: >
+      Historia de las estaciones (SCD tipo 2): una fila por versión. Se abre una versión nueva
+      cuando cambia el tipo, el tipo de zona, el nombre o el municipio. La versión vigente
+      tiene dbt_valid_to vacío.
+    config:
+      unique_key: station_id
+      strategy: check
+      check_cols: [station_type, area_type, station_name, municipality]
+      updated_at: measurement_date  # la versión nace el día que la API informó el cambio, no el día que corrió dbt
+      hard_deletes: ignore  # una estación que deja de informar conserva su última versión vigente
+    columns:
+      - name: dbt_scd_id
+        description: Clave de la versión (hash de station_id y dbt_valid_from).
+        data_tests: [unique, not_null]
+      - name: station_id
+        description: Código EOI de la estación. Se repite una vez por versión.
+        data_tests: [not_null]
+      - name: measurement_date
+        description: Día en que la API informó por primera vez esta versión (igual a dbt_valid_from).
+      - name: station_type
+        description: Tipo de estación. Atributo con historia.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [traffic, background, industrial]
+      - name: area_type
+        description: Tipo de zona. Atributo con historia.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [urban, suburban, rural]
+      - name: station_name
+        description: Nombre de la estación. Atributo con historia.
+      - name: municipality
+        description: Municipio. Atributo con historia.
+      - name: dbt_valid_from
+        description: Primer día de la versión (inclusive).
+        data_tests: [not_null]
+      - name: dbt_valid_to
+        description: Día en que la reemplazó la versión siguiente (exclusive). Vacío en la versión vigente.

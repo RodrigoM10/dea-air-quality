@@ -1,0 +1,12 @@
+version: 2
+
+models:
+  - name: int_stations_latest
+    description: >
+      Último estado de cada estación (la fila de su día más reciente en stg_stations).
+      Efímero: no se crea en la base, se inyecta como CTE en el snapshot snap_stations.
+    columns:
+      - name: station_id
+        description: Código EOI de la estación, una fila por estación.
+      - name: measurement_date
+        description: Último día en que la API informó la estación. El snapshot lo usa como updated_at.
