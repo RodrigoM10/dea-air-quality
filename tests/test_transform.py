@@ -6,7 +6,13 @@ from pathlib import Path
 
 import pandas as pd
 
-from air_quality.transform import parse_number, save_silver, to_measurements, to_stations
+from air_quality.transform import (
+    drop_incomplete_rows,
+    parse_number,
+    save_silver,
+    to_measurements,
+    to_stations,
+)
 
 DAY = date(2026, 12, 1)
 # 3 filas reales del 1/12/2026: Reus NO (24 horas), L'Hospitalet PM10 (le faltan 3 horas)
@@ -40,6 +46,22 @@ def test_to_measurements_drops_duplicated_rows() -> None:
     reus_no = next(r for r in SAMPLE if r["codi_eoi"] == "43123005" and r["contaminant"] == "NO")
     measurements = to_measurements([reus_no, dict(reus_no)], DAY)
     assert len(measurements) == 24
+
+
+def test_to_measurements_drops_conflicting_hours() -> None:
+    # Decisión 018: si dos copias difieren en una hora, esa hora se descarta;
+    # si solo una trae dato, se usa ese.
+    base = {"codi_eoi": "08019060", "contaminant": "NO2", "magnitud": "8", "unitats": "ug/m3"}
+    first = {**base, "h01": "30", "h02": "40"}
+    second = {**base, "h01": "30", "h02": "45", "h03": "50"}
+    measurements = to_measurements([first, second], DAY)
+    assert sorted(measurements["hour"]) == [1, 3]
+
+
+def test_drop_incomplete_rows() -> None:
+    # Caso real del 23/3/2026: fila sin contaminant, nombre ni unidad, coordenadas en 0
+    broken = {"codi_eoi": "08019806", "magnitud": "10", "latitud": "0", "h01": "20"}
+    assert drop_incomplete_rows([*SAMPLE, broken]) == SAMPLE
 
 
 def test_to_stations_one_row_per_station() -> None:
