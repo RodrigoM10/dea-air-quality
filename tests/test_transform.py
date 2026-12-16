@@ -8,6 +8,7 @@ import pandas as pd
 
 from air_quality.transform import (
     drop_incomplete_rows,
+    parse_coordinates,
     parse_number,
     save_silver,
     to_measurements,
@@ -20,6 +21,20 @@ DAY = date(2026, 12, 1)
 SAMPLE = json.loads(
     (Path(__file__).parent / "fixtures" / "air_quality_sample.json").read_text(encoding="utf-8")
 )
+
+
+def test_parse_coordinates_uses_geocoded_column() -> None:
+    record = {
+        "latitud": "4142611",
+        "longitud": "21480017",
+        "geocoded_column": {"type": "Point", "coordinates": [2.1480017, 41.42611]},
+    }
+    assert parse_coordinates(record) == (41.42611, 2.1480017)
+
+
+def test_parse_coordinates_without_geocoded_column() -> None:
+    record = {"latitud": "41.150803", "longitud": "1.1202013"}
+    assert parse_coordinates(record) == (41.150803, 1.1202013)
 
 
 def test_parse_number() -> None:

@@ -1,0 +1,13 @@
+pollutant,unit,hourly_limit,max_value
+NO,µg/m3,,2000
+NO2,µg/m3,200,1000
+NOX,µg/m3,,3000
+O3,µg/m3,180,500
+SO2,µg/m3,350,1000
+H2S,µg/m3,,500
+PM10,µg/m3,,1000
+PM2.5,µg/m3,,800
+PM1,µg/m3,,500
+CO,mg/m3,,50
+C6H6,µg/m3,,100
+Hg,ng/m3,,1000
