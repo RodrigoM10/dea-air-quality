@@ -65,3 +65,21 @@ def test_same_station_other_pollutant_is_ok() -> None:
     data = make_response()
     data.append({"codi_eoi": "0", "contaminant": "O3", "data": "2026-12-01T00:00:00.000"})
     validate_response(data, DAY, min_rows=1)
+
+
+def test_duplicated_row_without_hours_is_ignored() -> None:
+    # Caso: Barcelona (Navas) desde el 14/3/2026, una copia viene sin ninguna hora
+    data = make_response()
+    data[0]["h01"] = "43"
+    data.append({"codi_eoi": "0", "contaminant": "NO2", "data": "2026-12-01T00:00:00.000"})
+    validate_response(data, DAY, min_rows=1)  # no lanza
+
+
+def test_two_rows_with_hours_and_different_values_still_raise() -> None:
+    data = make_response()
+    data[0]["h01"] = "43"
+    data.append(
+        {"codi_eoi": "0", "contaminant": "NO2", "data": "2026-12-01T00:00:00.000", "h02": "50"}
+    )
+    with pytest.raises(InvalidResponseError, match="different values"):
+        validate_response(data, DAY, min_rows=1)
