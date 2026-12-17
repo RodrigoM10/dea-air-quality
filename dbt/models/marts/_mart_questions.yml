@@ -1,0 +1,160 @@
+version: 2
+
+# Marts: una tabla por pregunta del gold, lista para consultar sin joins.
+# Leen solo del hecho y las dimensiones. Se reconstruyen enteros en cada build (table).
+models:
+  - name: mart_exceedances_monthly
+    description: >
+      Pregunta 1. Horas que superan el límite horario, por estación, contaminante y mes.
+      Solo contaminantes con límite horario (NO2 200, O3 180, SO2 350 µg/m3).
+      Los datos de la estación son los de su versión vigente.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [year_month, station_id, pollutant]
+    columns:
+      - name: year_month
+        description: Mes (2026-12).
+        data_tests: [not_null]
+      - name: station_id
+        description: Código EOI de la estación.
+        data_tests: [not_null]
+      - name: station_name
+        description: Nombre actual de la estación.
+      - name: station_type
+        description: Tipo actual de la estación.
+      - name: station_group
+        description: petrochemical o rest.
+      - name: county
+        description: Comarca actual de la estación.
+      - name: pollutant
+        description: Contaminante con límite horario.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [NO2, O3, SO2]
+      - name: hourly_limit
+        description: Límite horario usado (seed pollutant_limits).
+      - name: hours_measured
+        description: Horas con dato en el mes.
+        data_tests: [not_null]
+      - name: hours_exceeding
+        description: Horas con valor mayor que el límite.
+        data_tests: [not_null]
+      - name: pct_hours_exceeding
+        description: hours_exceeding / hours_measured, en porcentaje.
+        data_tests:
+          - value_between:
+              arguments:
+                min_value: 0
+                max_value: 100
+      - name: max_value
+        description: Valor horario máximo del mes.
+
+  - name: mart_hourly_profile
+    description: >
+      Pregunta 2. Perfil horario: promedio de cada contaminante por tipo de estación,
+      tipo de día y hora. El tipo de estación es el de la versión vigente el día de la medición.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [pollutant, station_type, day_type, hour]
+    columns:
+      - name: pollutant
+        description: Contaminante.
+        data_tests: [not_null]
+      - name: unit
+        description: Unidad del promedio.
+      - name: station_type
+        description: traffic, background o industrial.
+        data_tests: [not_null]
+      - name: day_type
+        description: weekday (lunes a viernes) o weekend.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [weekday, weekend]
+      - name: hour
+        description: Hora local, de 1 a 24 (1 = de 00:00 a 01:00).
+        data_tests:
+          - value_between:
+              arguments:
+                min_value: 1
+                max_value: 24
+      - name: measurements
+        description: Mediciones promediadas.
+      - name: stations
+        description: Estaciones distintas que aportan.
+      - name: avg_value
+        description: Promedio de las mediciones de esa hora.
+      - name: hour_rank
+        description: 1 = la hora pico (promedio más alto) de ese contaminante, tipo de estación y tipo de día.
+
+  - name: mart_county_monthly
+    description: >
+      Pregunta 3. Promedio por comarca, contaminante y mes, con el ranking entre comarcas
+      y la variación contra el mes anterior.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [year_month, county_id, pollutant]
+    columns:
+      - name: year_month
+        description: Mes (2026-12).
+        data_tests: [not_null]
+      - name: county_id
+        description: Código de la comarca.
+        data_tests: [not_null]
+      - name: county
+        description: Comarca.
+      - name: province
+        description: Provincia.
+      - name: pollutant
+        description: Contaminante.
+        data_tests: [not_null]
+      - name: unit
+        description: Unidad del promedio.
+      - name: hours_measured
+        description: Horas con dato en el mes, sumando todas las estaciones de la comarca.
+      - name: stations
+        description: Estaciones de la comarca que miden ese contaminante en el mes.
+      - name: days_measured
+        description: Días con al menos un dato. Menos que los días del mes = mes incompleto.
+      - name: avg_value
+        description: Promedio de todas las mediciones horarias de la comarca en el mes.
+      - name: county_rank
+        description: 1 = la comarca con el promedio más alto de ese contaminante en ese mes.
+      - name: pct_change_vs_previous_month
+        description: Variación del promedio contra el mes anterior con datos, en porcentaje. Vacío en el primer mes.
+
+  - name: mart_petrochemical_vs_rest
+    description: >
+      Pregunta 4. Polo petroquímico de Tarragona contra el resto de Cataluña, por contaminante y mes.
+      Solo contaminantes que mide al menos una estación del polo.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [year_month, pollutant]
+    columns:
+      - name: year_month
+        description: Mes (2026-12).
+        data_tests: [not_null]
+      - name: pollutant
+        description: Contaminante.
+        data_tests: [not_null]
+      - name: unit
+        description: Unidad de promedios y máximos.
+      - name: petrochemical_stations
+        description: Estaciones del polo que miden el contaminante en el mes.
+      - name: rest_stations
+        description: Estaciones del resto que miden el contaminante en el mes.
+      - name: petrochemical_avg
+        description: Promedio horario en el polo.
+      - name: rest_avg
+        description: Promedio horario en el resto. Vacío si ninguna estación del resto lo mide.
+      - name: petrochemical_to_rest_ratio
+        description: petrochemical_avg / rest_avg. Mayor que 1 = el polo está peor.
+      - name: petrochemical_max
+        description: Valor horario máximo en el polo.
+      - name: rest_max
+        description: Valor horario máximo en el resto.
