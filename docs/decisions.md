@@ -37,16 +37,18 @@
 ## 008 · Airflow en Docker con imagen propia (2026-12-14)
 **Decisión:** `docker compose up` levanta Airflow 3.4 con LocalExecutor (Postgres de metadatos, api-server, scheduler y dag-processor). La imagen se construye con un `Dockerfile` que parte de `apache/airflow:3.4.0` e instala el paquete `carburantes`. Las credenciales llegan por `env_file: .env`, y `./data` se monta en `/opt/airflow/data`.
 **Por qué:** los DAGs importan las funciones de `src/carburantes/` (ya testeadas) en lugar de tener la lógica adentro. Instalar el paquete junto con `apache-airflow==3.4.0` evita que pip actualice librerías de Airflow. Por eso los mínimos de versión del `pyproject.toml` se bajaron a lo que trae la imagen (SQLAlchemy 2.0, pandas 3.1, pyarrow 25).
+**Actualizada por 010 y 016:** el paquete pasa a llamarse `air_quality`.
 
 ## 009 · DAG diario delgado (2026-12-14)
 **Decisión:** `dags/carburantes_diario.py` corre `extract → transform → load` una vez por día (6:00 UTC), y cada tarea llama a `run_day` del módulo correspondiente. El día a procesar es `data_interval_start` (con `CronDataIntervalTimetable`). Todas las tareas tienen 2 reintentos cada 10 minutos. Un 4xx o una respuesta inválida lanzan `AirflowFailException`, que falla sin reintentar. Si el día ya está en bronze, extract no vuelve a pedirlo.
 **Por qué:** la lógica queda en `src/` con tests y el DAG solo ordena. Un 5xx o un corte puede arreglarse solo; un 4xx no. El histórico de un día pasado no cambia, así que no hace falta descargarlo dos veces. Los días pasados se recuperan con `airflow backfill create`.
+**Actualizada por 013 y 023:** el DAG es `dags/air_quality_daily.py` y procesa `data_interval_start - 4 días` por el atraso de publicación. Después de load corre `dbt_build` (sin reintentos).
 
 ## 010 · Cambio de fuente: calidad del aire de Cataluña (2026-12-15)
 **Contexto:** la API de carburantes responde 503 desde el 10/12/2026 (ver 006).
 **Decisión:** se reemplaza por la API de calidad del aire de Cataluña (dataset `tasf-thgu` del portal de datos abiertos, Socrata, sin key). El último estado con carburantes queda en el tag `v0.1-carburantes`. El repo pasa a llamarse `dea-air-quality` y el paquete `air_quality`. El renombre va en un PR propio, sin cambios de comportamiento.
 **Por qué:** es la fuente que menos cambia el código: un GET por día, JSON, sin key, con histórico desde 1991 para backfill, y con la misma forma de respuesta (una lista de registros con atributos y columnas de valores para despivotar). Se probó en Postman: 404 filas por día (estación × contaminante, con 24 columnas horarias), 75 estaciones y 11 contaminantes. Un día todavía no publicado devuelve `[]` y una fecha inválida, `400`.
-**Actualizada por 013**
+**Actualizada por 013:** el DAG pasa a procesar el día con 4 días de atraso
 
 ## 011 · Extract y validación de calidad del aire (2026-12-15)
 **Decisión:** `fetch_day` pide `GET {BASE_URL}/tasf-thgu.json` con `params={"data": "YYYY-MM-DDT00:00:00", "$limit": "5000"}` y guarda la respuesta tal cual en `bronze/air_quality/fecha=YYYY-MM-DD/response.json`. `validate_response` revisa, en orden: que la respuesta sea una lista, que no esté vacía, un mínimo de 300 filas, que todas las filas sean del día pedido (`data[:10]`) y que no se repita el par (`codi_eoi`, `contaminant`). Una lista vacía lanza `DataNotReadyError`; las demás reglas lanzan `InvalidResponseError`. Los reintentos no cambian (ver 003).
