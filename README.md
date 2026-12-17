@@ -122,8 +122,8 @@ Con los datos de 2026 cargados en Redshift (consultas en `dbt/analyses/`):
 
 1. **Superaciones.** El O3 es el único contaminante con superaciones recurrentes: 121 horas sobre el umbral de información (180 µg/m³) en 41 estaciones-mes, todas en verano y en estaciones lejos del tránsito, como Tona y Vic (15 a 16 horas en julio, 2% de las horas del mes). El máximo fue 269 µg/m³ en Badalona el 9/7: 2 horas sobre el umbral de alerta, que no llegan a episodio (la norma pide 3). El NO2 superó 200 µg/m³ solo 2 horas (máximo 206) y el SO2 nunca (máximo 177 de 350).
 2. **Hora pico.** En días hábiles el NO2 pica de 8:00 a 9:00 en los tres tipos de estación; en las de tránsito es un 60% más alto que en las de fondo (36,7 contra 23,0 µg/m³). El fin de semana el pico de la mañana cae a la mitad o menos y el máximo pasa a la noche (22 a 23 h): el pico es del tránsito. Las estaciones industriales son pocas (11), así que sus resultados son indicios.
-3. **Comarcas.** _(completar con `q3_leader_by_pollutant` y `q3_top_counties_latest_month`)_
-4. **Polo petroquímico.** _(completar con `q4_period_ratio`: "el polo tiene X veces más SO2 que el resto")_
+3. **Comarcas.** El liderazgo depende del contaminante: Barcelonès y el Vallès Occidental encabezan los de tráfico (NO2 8 meses, NOx 9), Bages las partículas (PM10 y PM2.5, 7 meses cada una) y Tarragonès el benceno los 12 meses. El O3 es máximo todo el año en Pallars Jussà, una comarca rural. En noviembre de 2026, el top de NO2 fue Barcelonès (23,6 µg/m³), Vallès Occidental (23,0) y Segrià (21,5).
+4. **Polo petroquímico.** En 12 meses, las estaciones del polo de Tarragona registran 1,45 veces más SO2 que el resto de Cataluña (3,56 vs 2,44 µg/m³), y también más benceno (1,47x) y H2S (1,13x). En los contaminantes de tráfico (NO2, NOx, PM10) quedan por debajo, y el O3 es igual. La diferencia se explica por la actividad industrial, no por un aire peor en general.
 
 ## Cómo correrlo
 
