@@ -28,6 +28,8 @@ models:
 
 vars:
   lookback_days: 3  # días hacia atrás que el hecho reprocesa en cada corrida incremental
+  min_rows_per_day_warn: 8000  # menos mediciones en un día reciente: aviso (WARN), el DAG sigue
+  min_rows_per_day_error: 4500  # menos que esto: el día está a medias, dbt build falla
   dim_date_start: "2025-01-01"  # primer día de dim_date (inclusive)
   dim_date_end: "2028-01-01"  # último día de dim_date (exclusive)
 

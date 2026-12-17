@@ -39,6 +39,24 @@ Airflow orquesta `extract → transform → load` una vez por día (6:00 UTC). C
 - **Reintentos:** un error de red o un 5xx se reintenta, y un 4xx falla enseguida. Un día todavía no publicado (`[]`) lanza `DataNotReadyError`, que Airflow reintenta.
 - **Idempotencia:** bronze y silver sobrescriben la partición del día, y Redshift borra e inserta el día en una transacción. Re-correr una fecha no duplica filas.
 
+### Checks de calidad en dbt
+Además de los tests de estructura (claves únicas y no nulas, relaciones del esquema estrella, horas de 1 a 24, coordenadas dentro de Cataluña), dbt tiene checks propios sobre los valores medidos, en `stg_measurements`. Corren en la tarea `dbt_build` del DAG: si uno con severidad `error` falla, dbt no construye el hecho ni los marts, la tarea queda en rojo y prod sigue con los datos del día anterior.
+
+| Check | Umbral | Severidad |
+|---|---|---|
+| Valor medido ≥ 0 | 0 | error |
+| Valor medido ≤ máximo físico del contaminante | `max_value` del seed `pollutant_limits` | error |
+| Unidad igual a la del seed | `unit` del seed `pollutant_limits` | error |
+| Mediciones por día (últimos `lookback_days` días) | 8.000 | warn: avisa en el log, el DAG sigue |
+| Mediciones por día (últimos `lookback_days` días) | 4.500 | error: el día está a medias |
+
+Los máximos son cotas físicas, no límites legales: un NO2 de 350 µg/m³ es una superación real, y uno de 5.000 es un error de carga. La cota de PM10 es 2.000 µg/m³ porque en 2026 hubo episodios reales de más de 1.300 (decisión 024).
+
+Para ver qué filas hicieron fallar un check:
+```bash
+docker compose run --rm dbt show --select stg_measurements_value_in_pollutant_range
+```
+
 ## Cómo correrlo
 
 ### Requisitos

@@ -29,7 +29,22 @@ models:
         description: Código numérico del contaminante en la API (magnitud), uno a uno con el nombre.
       - name: measurement_date
         description: Día de la medición.
-        data_tests: [not_null]
+        data_tests:
+          - not_null
+          # Dos umbrales con el mismo test: por debajo de warn avisa y el DAG sigue;
+          # por debajo de error frena el build y los marts quedan con el día anterior.
+          - min_rows_per_day:
+              name: stg_measurements_min_rows_per_day_warn
+              arguments:
+                min_rows: "{{ var('min_rows_per_day_warn') }}"
+                last_days: "{{ var('lookback_days') }}"
+              config:
+                severity: warn
+          - min_rows_per_day:
+              name: stg_measurements_min_rows_per_day_error
+              arguments:
+                min_rows: "{{ var('min_rows_per_day_error') }}"
+                last_days: "{{ var('lookback_days') }}"
       - name: hour
         description: Hora local de Cataluña, de 1 a 24 (1 = de 00:00 a 01:00).
         data_tests:
@@ -40,7 +55,16 @@ models:
                 quote: false
       - name: value
         description: Valor medido, en la unidad de la columna unit.
-        data_tests: [not_null]
+        data_tests:
+          - not_null
+          # Entre 0 y max_value del seed, en la unidad del seed. Severidad error (la de siempre):
+          # un valor absurdo frena el build antes de llegar al hecho y a los marts.
+          - value_in_pollutant_range:
+              name: stg_measurements_value_in_pollutant_range
+              arguments:
+                pollutant_column: pollutant
+                unit_column: unit
+                limits: ref('pollutant_limits')
       - name: unit
         description: Unidad del valor (µg/m3, o mg/m3 para CO).
 
