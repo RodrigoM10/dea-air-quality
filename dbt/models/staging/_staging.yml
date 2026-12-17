@@ -71,7 +71,7 @@ models:
   - name: stg_stations
     description: >
       Atributos de cada estación según la API, una fila por estación y día.
-      1 a 1 con raw_stations. Base del snapshot de estaciones (T13).
+      1 a 1 con raw_stations. Base del snapshot de estaciones (snap_stations).
     columns:
       - name: station_day_id
         description: Clave de la fila, estación-día (por ejemplo 43148003-2026-12-01).

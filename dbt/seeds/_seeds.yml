@@ -17,7 +17,7 @@ seeds:
           Valor horario que cuenta como superación. NO2 200 y SO2 350 µg/m3 (valores límite horarios,
           Directiva 2008/50/CE), O3 180 µg/m3 (umbral de información). Vacío si no hay límite horario.
       - name: max_value
-        description: Cota física amplia; un valor mayor es un error de carga (test de T17).
+        description: Cota física amplia; un valor mayor es un error de carga (test value_in_pollutant_range).
         data_tests: [not_null]
 
   - name: station_groups

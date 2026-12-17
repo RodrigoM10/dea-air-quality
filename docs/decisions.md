@@ -2,7 +2,7 @@
 
 ## 001 · Idioma del proyecto (2026-12-10)
 **Decisión:** código en inglés; docstrings, comentarios y documentación en español. Los datos de la fuente conservan sus nombres originales en las capas crudas.
-**Por qué:** el código en inglés es el estándar de la industria; el equipo docente lee en español.
+**Por qué:** el código en inglés es el estándar de la industria; la documentación está pensada para lectores en español.
 
 ## 002 · Validación de la respuesta de la API (2026-12-10)
 **Decisión:** `validate_response` revisa, en orden: `ResultadoConsulta == "OK"`, que exista la lista, un mínimo de 10.000 estaciones, la fecha y que no haya `IDEESS` repetidos.
