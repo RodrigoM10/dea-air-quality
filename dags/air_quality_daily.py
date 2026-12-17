@@ -1,8 +1,8 @@
-"""DAG diario: extrae un día de la API, lo pasa a Parquet y lo carga en Redshift.
+"""DAG diario: extrae un día de la API, lo pasa a Parquet, lo carga en Redshift y corre dbt.
 
 Cada corrida procesa el día data_interval_start - LAG_DAYS, porque la API publica cada
-día con unos 3 días de atraso. La lógica vive en
-src/air_quality/ (con tests); este archivo solo decide el orden y los reintentos.
+día con unos 3 días de atraso. La lógica vive en src/air_quality/ (con tests) y en dbt/;
+este archivo solo decide el orden y los reintentos.
 """
 
 import os
@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import requests
+from airflow.providers.standard.operators.bash import BashOperator
 from airflow.sdk import CronDataIntervalTimetable, dag, task
 from airflow.sdk.exceptions import AirflowFailException
 
@@ -20,6 +21,11 @@ BASE_DIR = Path(os.getenv("DATA_DIR", "data"))
 
 # La API publica con ~3 días de atraso (el 14/12 el último día era el 11/12): se deja 1 de margen.
 LAG_DAYS = 4
+
+# dbt está instalado en un venv aparte dentro de la imagen y el proyecto se monta en
+# /opt/airflow/dbt (decisión 016). La conexión sale de las variables REDSHIFT_* del .env.
+DBT_BIN = "/opt/dbt_venv/bin/dbt"
+DBT_PROJECT_DIR = "/opt/airflow/dbt"
 
 
 @dag(
@@ -59,7 +65,32 @@ def air_quality_daily() -> None:
         """Carga las tablas de silver en Redshift (DELETE + INSERT del día)."""
         load.run_day(date.fromisoformat(day), BASE_DIR)
 
-    load_day(transform_day(extract_day()))
+    # Una sola tarea para todo dbt: build recorre el grafo de dependencias (seeds, staging,
+    # snapshot, dimensiones, hecho, marts) y corre los tests de cada nodo apenas se construye.
+    # Si un test falla, dbt saltea lo que depende de ese nodo y termina con código 1, que hace
+    # fallar la tarea y la corrida del DAG.
+    dbt_build = BashOperator(
+        task_id="dbt_build",
+        bash_command=f"{DBT_BIN} build --target prod",
+        cwd=DBT_PROJECT_DIR,
+        env={
+            # Los archivos que genera prod quedan dentro del contenedor y no pisan los de dev
+            # en la carpeta dbt/ montada (target/ y logs/ de los comandos que se corren a mano).
+            "DBT_TARGET_PATH": "/tmp/dbt/target",
+            "DBT_LOG_PATH": "/tmp/dbt/logs",
+            "DBT_USE_COLORS": "false",  # el log de Airflow muestra los códigos de color como texto
+            "DBT_SEND_ANONYMOUS_USAGE_STATS": "false",
+        },
+        append_env=True,  # suma estas variables a las del contenedor (REDSHIFT_*, DBT_PROFILES_DIR)
+        # Un test que falla o un SQL con error fallan igual al reintentar: se corrige y se vuelve
+        # a correr a mano (Clear). El build es idempotente: repetirlo no duplica nada.
+        retries=0,
+        # Una consulta colgada no deja trabado al DAG (con max_active_runs=1 frenaría los días
+        # siguientes).
+        execution_timeout=timedelta(minutes=30),
+    )
+
+    load_day(transform_day(extract_day())) >> dbt_build
 
 
 air_quality_daily()
