@@ -27,12 +27,8 @@ Las respuestas están más abajo, en [Resultados](#resultados).
 
 ## Arquitectura
 
-```
-API ──extract──> bronze (JSON) ──transform──> silver (Parquet) ──load──> Redshift raw_ ──dbt──> stg_ ──> dim_/fct_ ──> mart_
-                 data/bronze/air_quality/     data/silver/               raw_stations
-                 fecha=YYYY-MM-DD/            stations/                  raw_measurements
-                                              measurements/
-```
+![alt text](image.png)
+
 
 | Capa | Dónde | Qué tiene |
 |---|---|---|
