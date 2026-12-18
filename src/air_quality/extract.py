@@ -105,14 +105,18 @@ def save_raw(data: list[dict[str, Any]], day: date, base_dir: Path) -> Path:
     return path
 
 
-def run_day(day: date, base_dir: Path) -> None:
-    """Descarga, valida y guarda un día en bronze. Si ya está guardado, no lo vuelve a pedir.
+def run_day(day: date, base_dir: Path, force: bool = False) -> None:
+    """Descarga, valida y guarda un día en bronze.
 
-    Un día ya publicado no cambia, así que re-correr no necesita llamar a la API.
+    Si el día ya está en bronze no se vuelve a pedir: así repetir una corrida (por ejemplo,
+    después de un error de dbt) no llama a la API. La Generalitat puede corregir valores ya
+    publicados; para traer la corrección se usa force=True, que pide el día de nuevo y
+    reemplaza el archivo. Si la respuesta nueva no pasa la validación, el archivo anterior
+    queda como estaba.
     """
     path = base_dir / "bronze" / "air_quality" / f"fecha={day.isoformat()}" / "response.json"
-    if path.exists():
-        logger.info("%s ya existe, no se descarga de nuevo", path)
+    if path.exists() and not force:
+        logger.info("%s ya existe, no se descarga de nuevo (usar --force para pedirlo)", path)
         return
     data = fetch_day(day)
     validate_response(data, day)
@@ -123,6 +127,9 @@ def run_day(day: date, base_dir: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Extrae un día de calidad del aire.")
     parser.add_argument("--fecha", type=date.fromisoformat, required=True, help="YYYY-MM-DD")
+    parser.add_argument(
+        "--force", action="store_true", help="pedir el día aunque ya esté en bronze"
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    run_day(args.fecha, Path(os.getenv("DATA_DIR", "data")))
+    run_day(args.fecha, Path(os.getenv("DATA_DIR", "data")), force=args.force)

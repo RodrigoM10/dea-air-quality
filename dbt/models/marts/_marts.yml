@@ -4,7 +4,8 @@ models:
   - name: fct_measurement_hourly
     description: >
       Hecho del esquema estrella: una medición por estación, contaminante, día y hora.
-      Incremental por día (delete+insert): cada corrida recalcula los últimos lookback_days días.
+      Incremental por día (delete+insert): cada corrida recalcula los últimos lookback_days días
+      y los días con distinta cantidad de filas que staging (backfill o día viejo recargado).
       Cada fila apunta a la versión de la estación vigente ese día.
     columns:
       - name: measurement_id
