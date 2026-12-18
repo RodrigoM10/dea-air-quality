@@ -1,6 +1,6 @@
 # Imagen de Airflow con el paquete air_quality instalado.
 # Python fijo (local y CI)
-FROM apache/airflow:3.4.0-python3.12
+FROM apache/airflow:slim-3.4.0-python3.12
 
 # La imagen base trabaja en /opt/airflow:
 WORKDIR /opt/airflow
@@ -13,7 +13,7 @@ USER airflow
 
 # 1) Dependencias.
 COPY --chown=airflow:root requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt "apache-airflow==3.4.0" \
+RUN pip install --no-cache-dir -r requirements.txt "apache-airflow[postgres]==3.4.0" \
  && pip check
 
 # 2) Código. 
