@@ -133,6 +133,11 @@ Con los datos de 2026 cargados en Redshift (consultas en `dbt/analyses/`):
 cp .env.example .env    # completar las credenciales de Redshift y AIRFLOW_JWT_SECRET
 uv sync
 docker compose build    # imagen de Airflow con el paquete y dbt
+
+#La imagen instala las dependencias desde `requirements.txt`, que se genera a partir de `uv.lock`. Así Airflow corre las mismas versiones que el entorno local y el CI. Si se agrega o cambia una dependencia:
+```bash
+uv lock
+uv export --frozen --no-dev --no-emit-project --no-hashes -o requirements.txt
 ```
 
 ### Correr un día a mano
@@ -182,6 +187,7 @@ dbt/
 tests/              tests unitarios, con fixtures de respuestas reales
 notebooks/          profiling de los datos
 docs/decisions.md   registro de decisiones de diseño
+requirements.txt    dependencias exactas para la imagen (uv export de uv.lock)
 ```
 
 ## Stack y técnicas
