@@ -217,6 +217,10 @@ Las decisiones y sus motivos están en [`docs/decisions.md`](docs/decisions.md).
 - 022: un mart por pregunta.
 - 023: `dbt build` en una sola tarea del DAG.
 - 024: checks de calidad como tests de dbt en staging.
+- 026: la imagen (Airflow slim) instala las versiones exactas de `uv.lock`.
+- 027: la UI de Airflow solo en localhost y SSL obligatorio a Redshift.
+- 028 y 029: correcciones de la API con `force_extract` y backfill que el hecho toma solo.
+- 030: prod corre dbt desde la carpeta montada.
 
 ### Idioma
 - El código está en inglés: funciones, variables, módulos, tests, commits y ramas, y también las columnas y los modelos a partir de staging.

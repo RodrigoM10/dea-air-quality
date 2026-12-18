@@ -22,7 +22,7 @@ x-airflow-common: &airflow-common
     - ./dags:/opt/airflow/dags
     - ./logs:/opt/airflow/logs
     - ./data:/opt/airflow/data
-    - ./dbt:/opt/airflow/dbt
+    - ./dbt:/opt/airflow/dbt  # prod corre el dbt de esta carpeta: no editar mientras corre el DAG (decisión 030)
   user: "${AIRFLOW_UID:-50000}:0"
   depends_on: &airflow-common-depends-on
     postgres:
