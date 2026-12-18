@@ -21,6 +21,7 @@ def get_engine() -> Engine:
         database=os.environ["REDSHIFT_DB"],
         username=os.environ["REDSHIFT_USER"],
         password=os.environ["REDSHIFT_PASSWORD"],
+        query={"sslmode": "require"},
     )
     return create_engine(url)
 
