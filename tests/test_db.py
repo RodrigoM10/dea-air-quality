@@ -20,6 +20,7 @@ def test_engine_uses_env_variables(monkeypatch: pytest.MonkeyPatch) -> None:
     assert engine.url.host == "example.redshift.amazonaws.com"
     assert engine.url.port == 5439
     assert engine.url.database == "pda"
+    assert engine.url.query["sslmode"] == "require"
 
 
 def test_missing_variable_raises(monkeypatch: pytest.MonkeyPatch) -> None:

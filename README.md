@@ -151,6 +151,8 @@ uv run --env-file .env air-quality-load --fecha 2026-12-01
 ```bash
 docker compose up -d    # UI en http://localhost:8080
 ```
+La UI no tiene login (SIMPLE_AUTH_MANAGER_ALL_ADMINS), por eso el puerto solo se publica en 127.0.0.1: no se puede entrar desde otra máquina de la red. Ver decisión 027.
+
 Activar el DAG `air_quality_daily`. Para cargar días pasados (backfill), las fechas son las del intervalo de Airflow: procesan 4 días antes.
 ```bash
 docker compose exec airflow-scheduler airflow backfill create --dag-id air_quality_daily --from-date 2026-12-05 --to-date 2026-12-07
@@ -204,6 +206,7 @@ requirements.txt    dependencias exactas para la imagen (uv export de uv.lock)
 | Checks de calidad que frenan el pipeline | `dbt/tests/generic/` | [Checks de calidad](#checks-de-calidad) |
 | Tests unitarios, lint y tipos en CI | `tests/`, `.github/workflows/ci.yml` | Checks de cada PR |
 | Una rama y un PR por cambio, con decisiones registradas | Pull requests, `docs/decisions.md` | Historial del repo |
+ | Conexiones seguras (SSL obligatorio, UI solo local) | src/air_quality/db.py, dbt/profiles.yml, docker-compose.yaml | stl_connection_log en Redshift |
 
 ## Decisiones de diseño
 Las decisiones y sus motivos están en [`docs/decisions.md`](docs/decisions.md). Las principales del modelado:

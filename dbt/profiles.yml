@@ -10,6 +10,7 @@ air_quality:
       schema: "{{ env_var('REDSHIFT_SCHEMA') }}"
       user: "{{ env_var('REDSHIFT_USER') }}"
       password: "{{ env_var('REDSHIFT_PASSWORD') }}"
+      sslmode: require 
       threads: 4
     prod:
       <<: *redshift
