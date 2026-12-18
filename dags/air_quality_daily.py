@@ -8,10 +8,11 @@ este archivo solo decide el orden y los reintentos.
 import os
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import requests
 from airflow.providers.standard.operators.bash import BashOperator
-from airflow.sdk import CronDataIntervalTimetable, dag, task
+from airflow.sdk import CronDataIntervalTimetable, Param, dag, task
 from airflow.sdk.exceptions import AirflowFailException
 
 from air_quality import extract, load, transform
@@ -36,10 +37,15 @@ DBT_PROJECT_DIR = "/opt/airflow/dbt"
     max_active_runs=1,
     default_args={"retries": 2, "retry_delay": timedelta(minutes=10)},
     tags=["air_quality"],
+    # Al disparar a mano (Trigger en la UI o -c '{"force_extract": true}'), pide el día a la
+    # API aunque ya esté en bronze: así llega una corrección de la Generalitat.
+    params={"force_extract": Param(False, type="boolean")},
 )
 def air_quality_daily() -> None:
     @task
-    def extract_day(data_interval_start: datetime | None = None) -> str:
+    def extract_day(
+        data_interval_start: datetime | None = None, params: dict[str, Any] | None = None
+    ) -> str:
         """Baja el día de la API a bronze. Un 4xx o una respuesta inválida fallan sin reintentos.
 
         Si el día todavía no se publicó (DataNotReadyError), la tarea falla normal y Airflow
@@ -48,7 +54,8 @@ def air_quality_daily() -> None:
         assert data_interval_start is not None
         day = data_interval_start.date() - timedelta(days=LAG_DAYS)
         try:
-            extract.run_day(day, BASE_DIR)
+            force = bool(params and params.get("force_extract"))
+            extract.run_day(day, BASE_DIR, force=force)
         except (requests.HTTPError, InvalidResponseError) as e:
             # Reintentar no cambia un pedido mal hecho ni una respuesta incompleta.
             raise AirflowFailException(str(e)) from e

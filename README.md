@@ -22,7 +22,7 @@ Las respuestas están más abajo, en [Resultados](#resultados).
 - **Las horas son locales.** `h01` a `h24` son las horas del día en hora local de Cataluña: la hora `N` es el promedio de `N-1:00` a `N:00` (`h09` = de 8:00 a 9:00). Se guardan como un número del 1 al 24 (`hour`), sin convertir a UTC, porque las preguntas son sobre el horario de la gente (el pico de tránsito de la mañana).
 - **Cambio de hora.** El día del cambio de horario puede traer 23 o 25 horas. No se corrige: el check de filas por día lo tolera (ver [Checks de calidad](#checks-de-calidad)).
 - **Atraso de publicación (`LAG_DAYS = 4`).** La API publica cada día con unos 3 días de atraso. El DAG procesa el día `data_interval_start - 4 días`: 3 de atraso y 1 de margen. Si un día todavía no está, la tarea se reintenta.
-- **Datos que se corrigen después.** La Generalitat puede validar y corregir valores ya publicados. El pipeline toma la foto del día cuando lo procesa. Para traer una corrección se vuelve a correr ese día (Clear en Airflow): el load reemplaza el día en raw y el hecho de dbt reprocesa los últimos `lookback_days` (3). Para un día más viejo: `dbt build --select fct_measurement_hourly+ --vars '{lookback_days: 40}'`.
+- **Datos que se corrigen después.** La Generalitat puede validar y corregir valores ya publicados. El pipeline toma la foto del día cuando lo procesa. Un Clear repite el día con el JSON que ya está en bronze, sin llamar a la API. Para traer una corrección hay que pedir el día de nuevo: Trigger en la UI con `force_extract` marcado (o `airflow dags trigger air_quality_daily -l <fecha> -c '{"force_extract": true}'`), o a mano `air-quality-extract --fecha <día> --force`. El load reemplaza el día en raw y el hecho de dbt reprocesa los últimos `lookback_days` (3) y cualquier día cuya cantidad de filas cambió. Si la corrección de un día más viejo solo cambia valores (mismas filas): `dbt build --select fct_measurement_hourly+ --vars '{lookback_days: 40}'`.
 - **Una hora sin dato no es un cero.** Las horas vacías de la API se descartan en el transform, y los promedios y porcentajes se calculan sobre las horas medidas.
 
 ## Arquitectura
@@ -153,7 +153,7 @@ docker compose up -d    # UI en http://localhost:8080
 ```
 La UI no tiene login (SIMPLE_AUTH_MANAGER_ALL_ADMINS), por eso el puerto solo se publica en 127.0.0.1: no se puede entrar desde otra máquina de la red. Ver decisión 027.
 
-Activar el DAG `air_quality_daily`. Para cargar días pasados (backfill), las fechas son las del intervalo de Airflow: procesan 4 días antes.
+Activar el DAG `air_quality_daily`. Para cargar días pasados (backfill), las fechas son las del intervalo de Airflow: procesan 4 días antes. El hecho de dbt incorpora solo los días del backfill aunque sean más viejos que los que ya tiene: reprocesa todo día con distinta cantidad de filas en staging y en el hecho (decisión 029).
 ```bash
 docker compose exec airflow-scheduler airflow backfill create --dag-id air_quality_daily --from-date 2026-12-05 --to-date 2026-12-07
 # carga del 1 al 3 de diciembre

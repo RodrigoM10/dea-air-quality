@@ -1,6 +1,6 @@
 -- El hecho tiene las mismas filas por día que staging: el incremental no perdió ni duplicó nada.
--- Falla si se recargó en raw un día más viejo que la ventana del incremental (lookback_days):
--- se arregla corriendo el hecho con una ventana más grande o con --full-refresh.
+-- El hecho reprocesa los días que no coinciden (decisión 029), así que si este test falla es
+-- porque algo cambió entre el build del hecho y el test, o porque el modelo tiene un error.
 with staging as (
     select measurement_date, count(*) as staging_rows
     from {{ ref('stg_measurements') }}
