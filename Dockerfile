@@ -1,5 +1,6 @@
 # Imagen de Airflow con el paquete air_quality instalado.
-FROM apache/airflow:3.4.0
+# Python fijo (local y CI)
+FROM apache/airflow:3.4.0-python3.12
 
 # La imagen base trabaja en /opt/airflow:
 WORKDIR /opt/airflow
@@ -11,12 +12,11 @@ RUN python -m venv /opt/dbt_venv \
 USER airflow
 
 # 1) Dependencias.
-COPY --chown=airflow:root pyproject.toml README.md ./
-
-RUN mkdir -p src/air_quality && touch src/air_quality/__init__.py \
- && pip install --no-cache-dir . "apache-airflow==3.4.0"
+COPY --chown=airflow:root requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt "apache-airflow==3.4.0" \
+ && pip check
 
 # 2) Código. 
+COPY --chown=airflow:root pyproject.toml README.md ./
 COPY --chown=airflow:root src/ ./src/
-
-RUN pip install --no-cache-dir --no-deps --force-reinstall .
+RUN pip install --no-cache-dir --no-deps .
