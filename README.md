@@ -4,7 +4,7 @@ Pipeline de datos que descarga todos los días las mediciones horarias de la red
 
 > Estado: extract, transform, load, el modelado en dbt (estrella, snapshot SCD2 y marts) y el DAG de Airflow que lo corre todo están funcionando. Redshift tiene todo 2026 cargado (3.143.700 mediciones en el hecho).
 
-**Demo en video (12 min):** [ver en Google Drive]([https://drive.google.com/...](https://drive.google.com/file/d/1dm2VgyuOKe7Cv1hrbSaU7d-PFnXtoQqm/view?usp=sharing))
+**Demo en video (12 min):** [ver en Google Drive]([https://drive.google.com/...](https://drive.google.com/file/d/1dm2VgyuOKe7Cv1hrbSaU7d-PFnXtoQqm/view?usp=sharing)
 Recorrido de punta a punta: levantar el entorno, correr el DAG, los datos en Redshift, el modelo en dbt y las respuestas a las cuatro preguntas.
 
 ## Preguntas de negocio
